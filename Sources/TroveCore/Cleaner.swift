@@ -24,8 +24,7 @@ public enum Cleaner {
         for var line in original {
             if framed, isBoxLine(line) { continue }
             if framed, line.range(of: #"^\s*[│┃║].*[│┃║]\s*$"#, options: .regularExpression) != nil {
-                line = line.replacingOccurrences(of: #"^\s*[│┃║]\s?"#, with: "", options: .regularExpression)
-                    .replacingOccurrences(of: #"\s*[│┃║]\s*$"#, with: "", options: .regularExpression)
+                line = trimTrailingBar(line.replacingOccurrences(of: #"^\s*[│┃║]\s?"#, with: "", options: .regularExpression))
             }
             if let r = line.range(of: marker, options: .regularExpression) {
                 hang = line.distance(from: line.startIndex, to: r.upperBound)
@@ -35,7 +34,7 @@ public enum Cleaner {
             } else if !line.hasPrefix(" ") {
                 hang = 0
             }
-            lines.append(line.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression))
+            lines.append(String(dropTrailingSpaces(line.unicodeScalars[...])))
         }
         while lines.first?.isEmpty == true { lines.removeFirst() }
         while lines.last?.isEmpty == true { lines.removeLast() }
@@ -50,6 +49,21 @@ public enum Cleaner {
     static let marker = #"^\s*[⏺⎿✻⏵]\s*"#
     static let boxChars = Set("─━═╭╮╰╯┌┐└┘├┤┬┴┼│┃║╔╗╚╝")
     static let cornerChars = Set("╭╮╰╯┌┐└┘╔╗╚╝")
+
+    // `\s+$` e `\s*[│┃║]\s*$` senza regex: ICU li ritenta a ogni spazio e "a" + N spazi + "b" costa O(N²) (CWE-1333).
+    // Si scorre all'indietro sugli scalari Unicode, come ICU, con lo stesso insieme di `\s` (White_Space).
+    static func dropTrailingSpaces(_ u: Substring.UnicodeScalarView) -> Substring.UnicodeScalarView {
+        var end = u.endIndex
+        while end > u.startIndex, u[u.index(before: end)].properties.isWhitespace { u.formIndex(before: &end) }
+        return u[..<end]
+    }
+
+    /// Toglie la cornice destra con gli spazi attorno, se l'ultimo carattere non-spazio è una barra.
+    static func trimTrailingBar(_ s: String) -> String {
+        let u = dropTrailingSpaces(s.unicodeScalars[...])
+        guard let bar = u.last, "│┃║".unicodeScalars.contains(bar) else { return s }
+        return String(dropTrailingSpaces(u.dropLast()))
+    }
 
     static func isBoxLine(_ l: String) -> Bool {
         let t = l.trimmingCharacters(in: .whitespaces)

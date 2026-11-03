@@ -13,14 +13,16 @@ public enum AgentPaste {
     /// Copia il blob in una cartella senza spazi nel percorso (comoda da incollare in un terminale).
     public static func imagePath(blob: URL, cacheDir: URL) throws -> URL {
         try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-        let dest = cachedImage(blob.lastPathComponent, cacheDir: cacheDir)
+        guard let dest = cachedImage(blob.lastPathComponent, cacheDir: cacheDir) else { throw CocoaError(.fileReadInvalidFileName) }
         if !FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.copyItem(at: blob, to: dest) }
         else { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: dest.path) } // rinvia `prune`
         return dest
     }
 
-    public static func cachedImage(_ blobName: String, cacheDir: URL) -> URL {
-        cacheDir.appendingPathComponent("trove-" + blobName)
+    /// Copia in cache di un blob, solo se il nome è un file singolo: un DB ripristinato non deve uscire da `cacheDir` (`x/../`).
+    public static func cachedImage(_ blobName: String, cacheDir: URL) -> URL? {
+        guard !blobName.isEmpty, !blobName.contains("/"), !blobName.contains("\0"), blobName != ".", blobName != ".." else { return nil }
+        return cacheDir.appendingPathComponent("trove-" + blobName)
     }
 
     /// Le copie per i terminali servono solo il tempo dell'incolla: dopo `maxAge` si cancellano.

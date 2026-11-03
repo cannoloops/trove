@@ -57,4 +57,14 @@ import Testing
         try p.run(); p.waitUntilExit()
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
+
+    // S6: un nome di blob da un DB ripristinato non porta fuori dalla cache delle immagini (`x/../`)
+    @Test func cachedImageCannotEscapeCacheDir() throws {
+        let cache = tempDir()
+        try FileManager.default.createDirectory(at: cache.appendingPathComponent("trove-x"), withIntermediateDirectories: true)
+        for bad in ["x/../../victim", "../victim", "/etc", "", ".", "..", "a\0b"] {
+            #expect(AgentPaste.cachedImage(bad, cacheDir: cache) == nil, "\(bad)")
+        }
+        #expect(AgentPaste.cachedImage("ok.png", cacheDir: cache) == cache.appendingPathComponent("trove-ok.png"))
+    }
 }

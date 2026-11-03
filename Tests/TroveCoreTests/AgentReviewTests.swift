@@ -55,4 +55,12 @@ import Testing
         let script = "git add Sources/TroveCore/Cleaner.swift Sources/TroveCore/Secrets.swift Tests/x.swift\ngit commit -m \"fix: pulizia testo solo con prove di terminale e niente join\"\ngit push origin trove-v1"
         #expect(Cleaner.clean(script, fromTerminal: true) == script)
     }
+    /// Spazi e cornice a fine riga tolti in tempo lineare anche con lunghe sequenze di spazi interne (prima: O(N²), minuti).
+    @Test func longInnerWhitespaceIsFast() {
+        let gap = String(repeating: " ", count: 200_000)
+        let t = Date()
+        #expect(Cleaner.clean("a" + gap + "b \t\r\n") == "a" + gap + "b")
+        #expect(Cleaner.clean("│ a" + gap + "b. " + gap + "│" + gap + "\n│ c │") == "a" + gap + "b.\nc")
+        #expect(Date().timeIntervalSince(t) < 3)
+    }
 }

@@ -13,6 +13,11 @@ import Testing
         #expect(Classifier.kind(forText: "rgb(10, 20, 30)") == .color)
         #expect(Classifier.kind(forText: "#ff88") == .text)
     }
+    @Test func rejectsNonASCIIHexDigits() {
+        #expect(Classifier.rgb(fromColorText: "#１２３") == nil)
+        #expect(Classifier.rgb(fromColorText: "#ｆｆ８０００") == nil)
+        #expect(Classifier.kind(forText: "#ＡＢＣ") == .text)
+    }
     @Test func plainText() { #expect(Classifier.kind(forText: "ciao") == .text) }
     @Test func parsesColor() {
         let c = Classifier.rgb(fromColorText: "#ff8000")!
