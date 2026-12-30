@@ -16,6 +16,8 @@ import TroveCore
         model.delete(item)
         #expect(model.store.get(item.id) != nil) // ancora nell'archivio
         #expect(model.undoDelete())
+        #expect(model.totalCount == 1)
+        #expect(model.selected?.id == item.id) // di nuovo in elenco e selezionato
         #expect(!model.undoDelete()) // niente più in sospeso
         model.commitDelete(wait: true)
         #expect(model.store.get(item.id) != nil) // annullata: commit non cancella nulla

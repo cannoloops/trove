@@ -24,10 +24,10 @@ final class AppModel: ObservableObject {
     private var expansions: [String] = []
     private var reloadPending = false
     /// Eliminazione annullabile: l'elemento è già fuori dall'elenco ma resta nell'archivio finché la finestra non scade.
-    private var pendingDelete: (item: ClipItem, index: Int, timer: DispatchWorkItem)?
+    private var pendingDelete: (item: ClipItem, index: Int, row: Int, timer: DispatchWorkItem)?
     static let undoWindow: TimeInterval = 5
-    /// Chiamato quando un'eliminazione diventa annullabile (per l'avviso «⌘Z annulla»).
-    var onPendingDelete: () -> Void = {}
+    /// true quando un'eliminazione diventa annullabile (avviso «⌘Z annulla»), false quando non lo è più.
+    var onPendingDelete: (Bool) -> Void = { _ in }
 
     init(store: Store) {
         self.store = store
@@ -107,14 +107,15 @@ final class AppModel: ObservableObject {
     func delete(_ item: ClipItem) {
         commitDelete()
         let index = corpus.firstIndex { $0.id == item.id } ?? 0
+        let row = results.firstIndex { $0.id == item.id } ?? 0
         corpus.removeAll { $0.id == item.id }
         results.removeAll { $0.id == item.id }
         totalCount = corpus.count
         selection = min(selection, max(0, results.count - 1))
         let timer = DispatchWorkItem { [weak self] in self?.commitDelete() }
-        pendingDelete = (item, index, timer)
+        pendingDelete = (item, index, row, timer)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoWindow, execute: timer)
-        onPendingDelete()
+        onPendingDelete(true)
     }
 
     /// true se c'era un'eliminazione da annullare.
@@ -123,8 +124,11 @@ final class AppModel: ObservableObject {
         guard let p = pendingDelete else { return false }
         p.timer.cancel()
         pendingDelete = nil
+        onPendingDelete(false)
         corpus.insert(p.item, at: min(p.index, corpus.count))
         totalCount = corpus.count
+        selection = min(p.row, results.count)
+        results.insert(p.item, at: selection) // subito al suo posto e selezionato; la ricerca poi conferma
         runSearch()
         return true
     }
@@ -134,6 +138,7 @@ final class AppModel: ObservableObject {
         guard let p = pendingDelete else { return }
         p.timer.cancel()
         pendingDelete = nil
+        onPendingDelete(false)
         let store = store, id = p.item.id
         if wait { store.delete(id) } else { Task.detached(priority: .userInitiated) { store.delete(id) } }
         if let url = p.item.blobPath.flatMap({ AgentPaste.cachedImage($0, cacheDir: Paster.cacheDir) }) { try? FileManager.default.removeItem(at: url) }

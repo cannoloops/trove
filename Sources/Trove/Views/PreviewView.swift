@@ -40,7 +40,7 @@ struct PreviewView: View {
         }
         .padding(16)
         .frame(width: 640, height: 460)
-        .task(id: light.id) {
+        .task(id: [String(light.id), light.ocr ?? "", light.title ?? "", light.tags ?? ""]) { // anche quando arrivano OCR, titolo o tag
             let store = store, id = light.id
             full = await Task.detached(priority: .userInitiated) { store.get(id) }.value
         }

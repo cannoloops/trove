@@ -31,8 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         model = AppModel(store: store)
-        model.onPendingDelete = {
-            Toast.show(String(localized: "Eliminato"), detail: String(localized: "⌘Z annulla"), icon: "trash", duration: AppModel.undoWindow)
+        // l'avviso sparisce appena ⌘Z non vale più (pannello chiuso, annulla fatto): altrimenti ⌘Z finirebbe all'app sotto
+        var undoToast: NSPanel?
+        model.onPendingDelete = { on in
+            Toast.hide(undoToast)
+            undoToast = on ? Toast.show(String(localized: "Eliminato"), detail: String(localized: "⌘Z annulla"), icon: "trash", duration: AppModel.undoWindow) : nil
         }
         monitor = ClipboardMonitor(store: store) { [weak self] id, isNew in
             guard let self else { return }
@@ -176,12 +179,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .failure(let error):
                 let known: String? = switch error as? BackupError {
                 case .driveNotFound: String(localized: "Google Drive per desktop non trovato.")
-                case .wouldEraseBackup: String(localized: "La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto. Per recuperarla usa «Ripristina dal backup…».")
+                case .wouldEraseBackup: String(localized: "La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto.")
                 default: nil
                 }
                 let detail = known ?? error.localizedDescription
                 settings.backupStatus = known ?? String(localized: "Backup non riuscito: \(detail)")
-                if manual { Toast.show(String(localized: "Backup non riuscito"), detail: detail) }
+                if manual { Toast.show(String(localized: "Backup non riuscito"), detail: detail, duration: 5) }
             }
         }
     }
@@ -269,8 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.titleVisibility = .hidden
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
-        w.center()
-        w.setFrameAutosaveName("TroveTutorial") // la finestra è ricreata a ogni apertura: la posizione la ricorda il sistema
+        place(w, key: "tutorialOrigin")
         w.delegate = self
         tutorialWindow = w
         UserDefaults.standard.set(true, forKey: "tutorialSeen")
@@ -285,8 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.title = String(localized: "Impostazioni di Trove")
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
-            w.center()
-            w.setFrameAutosaveName("TroveSettings")
+            place(w, key: "settingsOrigin")
             w.delegate = self
             settingsWindow = w
         }
@@ -297,9 +298,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSWindowDelegate {
+    /// Le finestre sono ricreate a ogni apertura: si ricorda solo l'angolo in alto a sinistra (la dimensione dipende dal contenuto).
+    private func place(_ w: NSWindow, key: String) {
+        w.center()
+        guard let p = UserDefaults.standard.string(forKey: key).map(NSPointFromString),
+              NSScreen.screens.contains(where: { $0.visibleFrame.insetBy(dx: -1, dy: -1).contains(p) }) else { return }
+        w.setFrameTopLeftPoint(p)
+    }
+
     /// A finestra chiusa la vista viene rilasciata: i suoi timer (controllo del permesso ogni 2 s) si fermano.
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow else { return }
+        if let key = w === settingsWindow ? "settingsOrigin" : w === tutorialWindow ? "tutorialOrigin" : nil {
+            UserDefaults.standard.set(NSStringFromPoint(NSPoint(x: w.frame.minX, y: w.frame.maxY)), forKey: key)
+        }
         DispatchQueue.main.async { [self] in
             if settingsWindow === w { settings.stopRecording(); settingsWindow = nil }
             if tutorialWindow === w { tutorialWindow = nil }
