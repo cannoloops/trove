@@ -20,8 +20,19 @@ enum PasteGuard {
 
     /// `onWrite`: chiamato dopo aver scritto sul pasteboard, per non ricatturare la versione oscurata nella history.
     static func start(onWrite: @escaping () -> Void) {
-        NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in
+        let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in
             MainActor.assumeIsolated { handle(e, onWrite: onWrite) }
+        }
+        // al primo avvio il permesso di Accessibilità arriva dopo: un monitor installato prima potrebbe non ricevere
+        // mai i tasti, quindi lo si reinstalla una volta quando il permesso risulta concesso
+        guard !Paster.isTrusted else { return }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { t in
+            MainActor.assumeIsolated {
+                guard Paster.isTrusted else { return }
+                t.invalidate()
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                start(onWrite: onWrite)
+            }
         }
     }
 
