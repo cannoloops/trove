@@ -95,12 +95,15 @@ import Testing
         s.deleteAll()
         #expect(!Search.isCached(c.id))
 
+        // oltre il tetto la voce nuova non entra e le altre restano: svuotare tutto farebbe rinormalizzare il corpus a ogni ricerca.
+        // Si riprova perché la cache è condivisa e un altro test può svuotarla nel mezzo.
         let blob = ContiguousArray(repeating: UInt8(97), count: 100)
-        Search.remember(-1, key: 0, norm: blob, byteLimit: 150)
-        Search.remember(-2, key: 0, norm: blob, byteLimit: 150) // supera il tetto: la cache riparte da questa voce
-        #expect(!Search.isCached(-1))
-        #expect(Search.isCached(-2))
-        Search.forget(-2)
+        #expect((0..<3).contains { _ in
+            Search.remember(-1, key: 0, norm: blob, byteLimit: .max)
+            Search.remember(-2, key: 0, norm: blob, byteLimit: 0)
+            return Search.isCached(-1) && !Search.isCached(-2)
+        })
+        Search.forget(-1)
     }
 
     /// `mese`, `oggi`… restano filtri, ma accanto ad altre parole si cercano anche come testo: prima i risultati filtrati.

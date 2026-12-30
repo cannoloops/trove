@@ -141,8 +141,8 @@ public enum Search {
     }
 
     // Il testo normalizzato (UTF-8, parole separate da uno spazio) si calcola una volta per elemento, non a ogni tasto.
-    // ponytail: cache in memoria per id, fino a `normLimit` caratteri a elemento. Tetto di 64 MB: superato, si svuota
-    // e si ricostruisce alla ricerca successiva (mezzo secondo su 20.000 elementi); LRU se servisse.
+    // ponytail: cache in memoria per id, fino a `normLimit` caratteri a elemento. Tetto di 64 MB: oltre, le voci nuove non
+    // entrano e quegli elementi si normalizzano a ogni ricerca (svuotare tutto farebbe ricostruire la cache ogni volta); LRU se servisse.
     nonisolated(unsafe) private static var cache: [Int64: (key: Int, norm: ContiguousArray<UInt8>)] = [:]
     nonisolated(unsafe) private static var cacheBytes = 0
     private static let cacheLock = NSLock()
@@ -161,8 +161,8 @@ public enum Search {
 
     static func remember(_ id: Int64, key: Int, norm: ContiguousArray<UInt8>, byteLimit: Int = cacheByteLimit) {
         cacheLock.withLock {
-            cacheBytes -= cache[id]?.norm.count ?? 0
-            if cacheBytes + norm.count > byteLimit { cache.removeAll(); cacheBytes = 0 }
+            cacheBytes -= cache.removeValue(forKey: id)?.norm.count ?? 0
+            guard cacheBytes + norm.count <= byteLimit else { return }
             cache[id] = (key, norm)
             cacheBytes += norm.count
         }
