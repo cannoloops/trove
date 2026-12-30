@@ -53,4 +53,32 @@ import TroveCore
         try await wait { model.results.first?.id == id }
         #expect(model.results.first?.id == id) // di nuovo in cima, come appena copiato
     }
+
+    /// L'arricchimento finito mentre l'elemento era in sospeso si vede dopo l'annulla.
+    @Test func undoShowsEnrichmentDoneMeanwhile() async throws {
+        let (model, item) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        try await wait { model.totalCount == 1 }
+        model.delete(item)
+        model.store.update(ocr: "testo letto", title: nil, embedding: nil, lang: "", for: item.id)
+        model.refresh(item.id)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.results.isEmpty) // in sospeso: resta nascosto
+        model.undoDelete()
+        try await wait { model.results.first?.ocr != nil }
+        #expect(model.results.first?.ocr == "testo letto")
+    }
+
+    /// ⌘⌫ mentre `refresh` sta leggendo: l'elemento non deve tornare in elenco.
+    @Test func deleteDuringRefreshStaysHidden() async throws {
+        let (model, item) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        try await wait { model.totalCount == 1 }
+        model.refresh(item.id)
+        model.delete(item)
+        try await Task.sleep(for: .milliseconds(150))
+        model.query = "ritrovare" // la ricerca legge il corpus
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.results.isEmpty)
+    }
 }
