@@ -129,10 +129,11 @@ public final class Store: @unchecked Sendable {
         }
     }
 
-    /// Elementi mai arricchiti (niente tag né embedding), dal più recente.
+    /// Elementi mai arricchiti (niente tag, embedding né lingua), dal più recente.
+    /// `Enricher` scrive `lang` vuoto quando non c'è nulla da calcolare: senza, OCR e tag si rifarebbero a ogni avvio.
     public func pendingEnrichmentIds() -> [Int64] {
         lock.withLock {
-            guard let st = try? prepare("SELECT id FROM items WHERE emb IS NULL AND tags IS NULL ORDER BY created DESC") else { return [] }
+            guard let st = try? prepare("SELECT id FROM items WHERE emb IS NULL AND tags IS NULL AND lang IS NULL ORDER BY created DESC") else { return [] }
             defer { sqlite3_finalize(st) }
             var ids: [Int64] = []
             while sqlite3_step(st) == SQLITE_ROW { ids.append(sqlite3_column_int64(st, 0)) }

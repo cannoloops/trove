@@ -26,7 +26,7 @@ public enum Enricher {
         let tags = basis.count >= 3 ? await SemanticTagger.keywords(for: basis) : []
         let emb = Embedder.embed(basis)
         store.update(ocr: ocr, title: title, tags: tags.isEmpty ? nil : tags.joined(separator: ", "),
-                     embedding: emb?.vec, lang: emb?.lang, for: item.id)
+                     embedding: emb?.vec, lang: emb?.lang ?? "", for: item.id) // lang vuoto: arricchito, senza embedding
     }
 
     public static func ocr(_ image: CGImage) async throws -> String {

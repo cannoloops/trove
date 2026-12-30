@@ -43,6 +43,16 @@ import Testing
         #expect(s.pendingEnrichmentIds() == [b])
     }
 
+    /// Un elemento che non produce né tag né embedding (testo cortissimo, immagine senza testo) si arricchisce una volta sola.
+    @Test func unenrichableItemIsNotPendingForever() async throws {
+        let s = try Store(directory: tempDir())
+        let id = try s.insert(textItem("ok"))
+        #expect(s.pendingEnrichmentIds() == [id])
+        await Enricher.enrich(s.get(id)!, store: s)
+        #expect(s.pendingEnrichmentIds().isEmpty)
+        #expect(s.get(id)?.embedding == nil)
+    }
+
     @Test func corpusOmitsHeavyFieldsButGetHasThem() throws {
         let s = try Store(directory: tempDir())
         var it = textItem("rich", kind: .richText); it.rtf = Data([1, 2, 3]); it.html = "<b>rich</b>"
