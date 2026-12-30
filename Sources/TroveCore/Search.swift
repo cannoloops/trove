@@ -66,8 +66,8 @@ public enum Search {
         for term in Set(exactOnly ? [] : expansions) where term.count >= 3 {
             for id in store.ftsSearch(term, limit: 500) { expanded[id, default: 0] += 1 }
         }
-        let phrase = normalize(text)
-        let tokens = phrase.split(separator: " ").map(String.init)
+        let phrase = Array(normalize(text).utf8)
+        let tokens = phrase.split(separator: 0x20).map(Array.init)
         let qvec = exactOnly ? nil : Embedder.embed(text)
 
         // livello: 0 frase esatta, 1 tutte le parole presenti, 2 assonanza (typo, sinonimi, significato)
@@ -75,9 +75,10 @@ public enum Search {
         for (n, it) in items.enumerated() {
             if n % 256 == 0, Task.isCancelled { return [] } // una nuova digitazione ha superato questa ricerca
             // ponytail: frase esatta cercata nei primi 4000 caratteri; oltre, il match FTS la porta al livello 1
-            let norm = normalized(it)
-            if exactOnly { if norm.contains(phrase) { scored.append((it, 0, 0)) }; continue }
-            let fz = fuzzyScore(tokens, norm.split(separator: " ").map(String.init))
+            let (hasPhrase, fz) = normalized(it).withUnsafeBufferPointer { norm in
+                (contains(norm, phrase), exactOnly ? 0 : fuzzyScore(tokens, in: norm))
+            }
+            if exactOnly { if hasPhrase { scored.append((it, 0, 0)) }; continue }
             var s = 0.0
             if fts.contains(it.id) { s += 1 }
             s += fz * 0.8
@@ -87,7 +88,7 @@ public enum Search {
                 if c >= 0.68 { s += c - 0.6 }
             }
             guard s > 0 else { continue }
-            let tier = norm.contains(phrase) ? 0 : fts.contains(it.id) || fz == 1 ? 1 : 2
+            let tier = hasPhrase ? 0 : fts.contains(it.id) || fz == 1 ? 1 : 2
             scored.append((it, tier, s))
         }
         scored.sort { $0.tier != $1.tier ? $0.tier < $1.tier : $0.score != $1.score ? $0.score > $1.score : $0.0.createdAt > $1.0.createdAt }
@@ -99,47 +100,86 @@ public enum Search {
             .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    static func normalized(_ it: ClipItem) -> String {
-        normalize(String(it.searchableText.prefix(4000)) + " " + (it.sourceApp ?? ""))
+    // Il testo normalizzato (UTF-8, parole separate da uno spazio) si calcola una volta per elemento, non a ogni tasto.
+    // ponytail: cache in memoria per id, fino a 4000 caratteri a elemento; svuotata quando supera 100k voci.
+    nonisolated(unsafe) private static var cache: [Int64: (key: Int, norm: ContiguousArray<UInt8>)] = [:]
+    private static let cacheLock = NSLock()
+
+    static func normalized(_ it: ClipItem) -> ContiguousArray<UInt8> {
+        var h = Hasher()
+        h.combine(it.hash); h.combine(it.ocr); h.combine(it.title); h.combine(it.tags); h.combine(it.filePaths); h.combine(it.sourceApp)
+        let key = h.finalize()
+        if let c = cacheLock.withLock({ cache[it.id] }), c.key == key { return c.norm }
+        let norm = ContiguousArray(normalize(String(it.searchableText.prefix(4000)) + " " + (it.sourceApp ?? "")).utf8)
+        cacheLock.withLock {
+            if cache.count > 100_000 { cache.removeAll() }
+            cache[it.id] = (key, norm)
+        }
+        return norm
+    }
+
+    static func contains(_ hay: UnsafeBufferPointer<UInt8>, _ needle: [UInt8]) -> Bool {
+        needle.isEmpty || hay.count >= needle.count && memmem(hay.baseAddress, hay.count, needle, needle.count) != nil
     }
 
     /// Media sui token della query: 1 se sottostringa di una parola, 0.8 se entro 1–2 errori; 0 se un token non trova nulla.
-    static func fuzzyScore(_ tokens: [String], _ words: [String]) -> Double {
+    /// `text` è il testo normalizzato. Le distanze si contano sui byte UTF-8: dopo il folding, per italiano e inglese coincidono con i caratteri.
+    static func fuzzyScore(_ tokens: [[UInt8]], in text: UnsafeBufferPointer<UInt8>) -> Double {
         guard !tokens.isEmpty else { return 0 }
         var total = 0.0
         for t in tokens {
-            var best = 0.0
-            for w in words {
-                if w.contains(t) { best = 1; break }
-                if t.count >= 4, best < 0.8 {
-                    let maxEdits = t.count <= 5 ? 1 : 2
-                    if abs(w.count - t.count) <= maxEdits, osa(t, w, max: maxEdits) <= maxEdits { best = 0.8 }
-                    else if w.count > t.count, osa(t, String(w.prefix(t.count)), max: maxEdits) <= maxEdits - (t.count <= 5 ? 0 : 1) { best = 0.8 }
+            if contains(text, t) { total += 1; continue }
+            let chars = t.count { $0 & 0xC0 != 0x80 }
+            guard chars >= 4 else { return 0 }
+            let maxEdits = chars <= 5 ? 1 : 2
+            var found = false
+            var i = 0
+            t.withUnsafeBufferPointer { t in
+                while i < text.count, !found {
+                    var j = i
+                    while j < text.count, text[j] != 0x20 { j += 1 }
+                    let n = j - i
+                    if abs(n - t.count) <= maxEdits, osa(t, UnsafeBufferPointer(rebasing: text[i..<j]), max: maxEdits) <= maxEdits { found = true }
+                    else if n > t.count, osa(t, UnsafeBufferPointer(rebasing: text[i..<i + t.count]), max: 1) <= 1 { found = true } // refuso nel prefisso di una parola più lunga
+                    i = j + 1
                 }
             }
-            if best == 0 { return 0 }
-            total += best
+            guard found else { return 0 }
+            total += 0.8
         }
         return total / Double(tokens.count)
     }
 
-    /// Distanza Damerau-Levenshtein (optimal string alignment), con uscita anticipata oltre `max`.
+    static func fuzzyScore(_ tokens: [String], _ words: [String]) -> Double {
+        Array(words.joined(separator: " ").utf8).withUnsafeBufferPointer { fuzzyScore(tokens.map { Array($0.utf8) }, in: $0) }
+    }
+
     static func osa(_ a: String, _ b: String, max: Int) -> Int {
-        let a = Array(a), b = Array(b)
+        Array(a.utf8).withUnsafeBufferPointer { a in Array(b.utf8).withUnsafeBufferPointer { b in osa(a, b, max: max) } }
+    }
+
+    /// Distanza Damerau-Levenshtein (optimal string alignment), con uscita anticipata oltre `max`.
+    /// Tre righe sullo stack al posto della matrice: viene chiamata per ogni coppia token/parola.
+    static func osa(_ a: UnsafeBufferPointer<UInt8>, _ b: UnsafeBufferPointer<UInt8>, max: Int) -> Int {
         if a.isEmpty || b.isEmpty { return Swift.max(a.count, b.count) }
-        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
-        for i in 1...a.count {
-            var rowMin = Int.max
-            for j in 1...b.count {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                d[i][j] = Swift.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { d[i][j] = Swift.min(d[i][j], d[i - 2][j - 2] + 1) }
-                rowMin = Swift.min(rowMin, d[i][j])
+        let w = b.count + 1
+        return withUnsafeTemporaryAllocation(of: Int.self, capacity: 3 * w) { d in
+            var prev2 = 0, prev = w, cur = 2 * w // inizio di ciascuna riga in `d`
+            for j in 0..<w { d[prev + j] = j; d[prev2 + j] = 0; d[cur + j] = 0 }
+            for i in 1...a.count {
+                d[cur] = i
+                var rowMin = i
+                for j in 1...b.count {
+                    let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                    var v = Swift.min(d[prev + j] + 1, d[cur + j - 1] + 1, d[prev + j - 1] + cost)
+                    if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] { v = Swift.min(v, d[prev2 + j - 2] + 1) }
+                    d[cur + j] = v
+                    rowMin = Swift.min(rowMin, v)
+                }
+                if rowMin > max { return rowMin }
+                (prev2, prev, cur) = (prev, cur, prev2)
             }
-            if rowMin > max { return rowMin }
+            return d[prev + b.count]
         }
-        return d[a.count][b.count]
     }
 }

@@ -38,6 +38,21 @@ import Testing
         #expect(Search.run(Query.parse("\"fattura enel\""), store: s).map(\.text) == ["Fattura Enel di ottobre"])
     }
 
+    /// La ricerca non rinormalizza il corpus a ogni tasto: dopo la prima, 3 parole su 2000 elementi da ~1000 caratteri in ben meno di un secondo.
+    @Test func repeatedSearchIsFast() throws {
+        let s = try Store(directory: tempDir())
+        let words = (0..<400).map { "parola\($0)" }
+        let corpus = (0..<2000).map { i -> ClipItem in
+            var c = textItem((0..<120).map { words[($0 * 7 + i) % 400] }.joined(separator: " ") + " \(i)"); c.id = Int64(i); return c
+        }
+        #expect(Search.run(Query.parse("parola39x"), store: s, corpus: corpus).count == 300) // refuso: tutti per assonanza, fino al limite
+        let t = Date()
+        for q in ["parola39 parola40", "parola41 parola42 parola43", "parola7 parola8"] {
+            #expect(Search.run(Query.parse(q), store: s, corpus: corpus).count == 300)
+        }
+        #expect(Date().timeIntervalSince(t) < 1)
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))
