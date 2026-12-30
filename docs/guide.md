@@ -25,7 +25,7 @@ History is kept until you delete it: one item with ⌘⌫ in the panel, or every
 - **Personal data**: Italian tax codes and VAT numbers (checksum-validated), email addresses and Italian phone numbers become `<CF_1>`, `<PIVA_1>`, `<EMAIL_1>`, `<PHONE_1>`. Plain ↩ never touches personal data, even in AI apps.
 - Images become a file path.
 
-Items show a hint when ⌥↩ would change them (secrets found, terminal text).
+Items with secrets or terminal text show a hint; personal data alone doesn't.
 
 ### Secrets in AI chats
 
