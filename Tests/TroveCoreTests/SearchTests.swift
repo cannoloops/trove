@@ -74,6 +74,26 @@ import Testing
         #expect(Search.run(Query.parse("node_modlues"), store: s).map(\.text) == ["node_modules/.bin"]) // i refusi restano tollerati
     }
 
+    /// Un elemento cancellato non resta nella cache della ricerca; la cache ha un tetto in byte.
+    @Test func cacheForgetsDeletedItemsAndIsBounded() throws {
+        let s = try Store(directory: tempDir())
+        var c = textItem("segreto da dimenticare"); c.id = 987_654_321
+        _ = Search.run(Query.parse("segreto"), store: s, corpus: [c])
+        #expect(Search.isCached(c.id))
+        s.delete(c.id)
+        #expect(!Search.isCached(c.id))
+        _ = Search.run(Query.parse("segreto"), store: s, corpus: [c])
+        s.deleteAll()
+        #expect(!Search.isCached(c.id))
+
+        let blob = ContiguousArray(repeating: UInt8(97), count: 100)
+        Search.remember(-1, key: 0, norm: blob, byteLimit: 150)
+        Search.remember(-2, key: 0, norm: blob, byteLimit: 150) // supera il tetto: la cache riparte da questa voce
+        #expect(!Search.isCached(-1))
+        #expect(Search.isCached(-2))
+        Search.forget(-2)
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))

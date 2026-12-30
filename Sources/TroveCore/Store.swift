@@ -91,6 +91,7 @@ public final class Store: @unchecked Sendable {
         lock.withLock {
             if let url = get(id)?.blobPath.flatMap(blobURL) { try? FileManager.default.removeItem(at: url) }
             run("DELETE FROM items WHERE id=?", id)
+            Search.forget(id)
             run("DELETE FROM fts WHERE rowid=?", id)
             // il testo cancellato non deve restare nei frame del WAL
             run("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -100,6 +101,7 @@ public final class Store: @unchecked Sendable {
     public func deleteAll() {
         lock.withLock {
             run("DELETE FROM items"); run("DELETE FROM fts")
+            Search.forget(nil)
             run("VACUUM"); run("PRAGMA wal_checkpoint(TRUNCATE)")
             try? FileManager.default.removeItem(at: blobsDir)
             try? FileManager.default.createDirectory(at: blobsDir, withIntermediateDirectories: true)

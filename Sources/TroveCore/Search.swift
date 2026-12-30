@@ -114,10 +114,13 @@ public enum Search {
     }
 
     // Il testo normalizzato (UTF-8, parole separate da uno spazio) si calcola una volta per elemento, non a ogni tasto.
-    // ponytail: cache in memoria per id, fino a `normLimit` caratteri a elemento; svuotata quando supera 100k voci.
-    static let normLimit = 20_000
+    // ponytail: cache in memoria per id, fino a `normLimit` caratteri a elemento. Tetto di 64 MB: superato, si svuota
+    // e si ricostruisce alla ricerca successiva (mezzo secondo su 20.000 elementi); LRU se servisse.
     nonisolated(unsafe) private static var cache: [Int64: (key: Int, norm: ContiguousArray<UInt8>)] = [:]
+    nonisolated(unsafe) private static var cacheBytes = 0
     private static let cacheLock = NSLock()
+    static let normLimit = 20_000
+    static let cacheByteLimit = 64 << 20
 
     static func normalized(_ it: ClipItem) -> ContiguousArray<UInt8> {
         var h = Hasher()
@@ -125,12 +128,28 @@ public enum Search {
         let key = h.finalize()
         if let c = cacheLock.withLock({ cache[it.id] }), c.key == key { return c.norm }
         let norm = ContiguousArray(normalize(String(it.searchableText.prefix(normLimit)) + " " + (it.sourceApp ?? "")).utf8)
-        cacheLock.withLock {
-            if cache.count > 100_000 { cache.removeAll() }
-            cache[it.id] = (key, norm)
-        }
+        remember(it.id, key: key, norm: norm)
         return norm
     }
+
+    static func remember(_ id: Int64, key: Int, norm: ContiguousArray<UInt8>, byteLimit: Int = cacheByteLimit) {
+        cacheLock.withLock {
+            cacheBytes -= cache[id]?.norm.count ?? 0
+            if cacheBytes + norm.count > byteLimit { cache.removeAll(); cacheBytes = 0 }
+            cache[id] = (key, norm)
+            cacheBytes += norm.count
+        }
+    }
+
+    /// Toglie dalla cache un elemento cancellato (`nil`: tutti): il testo eliminato non deve restare in memoria.
+    static func forget(_ id: Int64?) {
+        cacheLock.withLock {
+            guard let id else { cache.removeAll(); cacheBytes = 0; return }
+            cacheBytes -= cache.removeValue(forKey: id)?.norm.count ?? 0
+        }
+    }
+
+    static func isCached(_ id: Int64) -> Bool { cacheLock.withLock { cache[id] != nil } }
 
     static func contains(_ hay: UnsafeBufferPointer<UInt8>, _ needle: [UInt8]) -> Bool {
         needle.isEmpty || hay.count >= needle.count && memmem(hay.baseAddress, hay.count, needle, needle.count) != nil
@@ -162,14 +181,6 @@ public enum Search {
             total += 0.8
         }
         return total / Double(tokens.count)
-    }
-
-    static func fuzzyScore(_ tokens: [String], _ words: [String]) -> Double {
-        Array(words.joined(separator: " ").utf8).withUnsafeBufferPointer { fuzzyScore(tokens.map { Array($0.utf8) }, in: $0) }
-    }
-
-    static func osa(_ a: String, _ b: String, max: Int) -> Int {
-        Array(a.utf8).withUnsafeBufferPointer { a in Array(b.utf8).withUnsafeBufferPointer { b in osa(a, b, max: max) } }
     }
 
     /// Distanza Damerau-Levenshtein (optimal string alignment), con uscita anticipata oltre `max`.
