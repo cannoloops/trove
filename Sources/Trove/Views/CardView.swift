@@ -160,7 +160,9 @@ struct ItemBody: View {
 
     private var link: some View {
         let url = URL(string: item.text.trimmingCharacters(in: .whitespacesAndNewlines))
-        let host = (url?.host ?? item.text).replacingOccurrences(of: "www.", with: "")
+        // niente segreti in chiaro nella card (credenziali nell'URL, token nel percorso): il dominio resta, il resto è mascherato
+        let masked = compact && Flags.of(item).secret
+        let host = (url?.host ?? shown).replacingOccurrences(of: "www.", with: "")
         return VStack(alignment: .leading, spacing: 8) {
             Label(host, systemImage: "link").font(Theme.ui(compact ? 12 : 14, .semibold)).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
@@ -168,7 +170,7 @@ struct ItemBody: View {
             Text(item.title ?? host).font(Theme.prose(compact ? 15 : 20, .semibold)).foregroundStyle(.primary)
                 .lineLimit(compact ? 4 : nil).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            Text(url?.path.isEmpty == false ? url!.path : item.text).font(Theme.mono(10))
+            Text(masked ? shown : url?.path.isEmpty == false ? url!.path : item.text).font(Theme.mono(10))
                 .foregroundStyle(.secondary).lineLimit(compact ? 2 : nil).truncationMode(.middle)
         }
         .padding(12)
