@@ -70,36 +70,34 @@ public enum Secrets {
     /// Il valore non è codice: niente chiamate (`z.string().min(8)`), catene di identificatori (`process.env.SECRET!`),
     /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
     static let notCode = #"(?![^\s"'#]*[()\[\]])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
-    /// `"TOKEN=" + token`: la virgoletta prima del «valore» chiude una stringa aperta prima, quindi ciò che segue è codice.
-    /// Due indizi: la chiave segue subito la stessa virgoletta (`"API_KEY=", x`), oppure tra l'inizio della riga e il valore
-    /// le virgolette uguali sono dispari (`"export TOKEN=" + t`; `"token": "…"` ne ha due, `sh -c "TOKEN='…'"` nessuna).
-    /// ponytail: guarda indietro al più 300 caratteri, per restare lineare su righe enormi; oltre, il valore è trattato da segreto.
+    /// `"TOKEN=" + token`: la virgoletta prima del «valore» chiude una stringa aperta subito prima della chiave (`"API_KEY=", x`),
+    /// quindi ciò che segue è codice. Solo questo indizio locale: contare le virgolette sulla riga lasciava in chiaro
+    /// le password dopo un apostrofo (`Don't forget, password: 'hunter22'`). `"export TOKEN=" + t` resta un falso positivo.
     static func closesString(_ ns: NSString, value: NSRange) -> Bool {
-        let open = value.location - 1
-        guard open >= 0 else { return false }
-        let q = ns.character(at: open)
-        guard q == 34 || q == 39 else { return false } // " '
+        var i = value.location - 2
+        guard i >= 0, case let q = ns.character(at: i + 1), q == 34 || q == 39 else { return false } // " '
         func word(_ c: unichar) -> Bool { c == 95 || (48...57).contains(c) || (65...90).contains(c) || (97...122).contains(c) }
-        var odd = false, i = open - 1, inKey = false, pastSeparator = false
-        while i >= 0, open - i <= 300 {
-            let c = ns.character(at: i)
-            if c == 10 { return odd }
-            if !pastSeparator { pastSeparator = ![32, 9, 61, 58].contains(c); inKey = pastSeparator && word(c) } // spazi, `=`, `:`
-            else if inKey { if c == q { return true }; inKey = word(c) }
-            if c == q { odd.toggle() }
-            i -= 1
-        }
-        return i < 0 && odd
+        while i >= 0, [32, 9, 61, 58].contains(ns.character(at: i)) { i -= 1 } // spazi, `=`, `:`
+        let keyEnd = i
+        while i >= 0, keyEnd - i < 64, word(ns.character(at: i)) { i -= 1 }
+        return i >= 0 && i < keyEnd && ns.character(at: i) == q
     }
     static let envKeys = "PASSWORD|PASSWD|PASSPHRASE|SECRET_KEY|PRIVATE_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
     static let keys = "password|passwd|passphrase|secret_?key|private_?key|client_secret|secret|api_?key|access_?key|token"
 
-    /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`,
-    /// `[REDACTED]`, `YOUR_API_KEY`, `changeme`, `…`), comandi tra backtick, sola punteggiatura.
+    /// Valori che non sono segreti, ma solo se lo sono per intero: booleani, riferimenti a variabili (`$API_KEY`), segnaposto
+    /// (`changeme`, `example`, `YOUR_API_KEY`, `your-api-key`, `xxxx`, un solo simbolo ripetuto: `....`, `****`).
+    /// Nel dubbio è un segreto: `prod_example_9f8a`, `your-9f8a7b6c` e `!@#$%^&*` si mascherano.
     static func isPlaceholder(_ v: String) -> Bool {
-        v.allSatisfy(\.isNumber) || ["true", "false", "null", "none", "nil", "undefined"].contains(v.lowercased())
-            || v.hasPrefix("<") || v.hasPrefix("[") || v.hasPrefix("`") || v.hasPrefix("...") || !v.contains { $0.isLetter || $0.isNumber }
-            || v.range(of: #"^\$[{(]?\w+[})]?$|^(?i:your)[_\-]|^[xX]+$|(?:^|[_\-])(?i:changeme|example)(?:$|[_\-])"#, options: .regularExpression) != nil
+        ["true", "false", "null", "none", "nil", "undefined", "changeme", "example"].contains(v.lowercased())
+            || v.range(of: #"^(?:\$[{(]?\w+[})]?|(?i:your[_\-][a-z_\-]+)|[xX]+|([^\p{L}\p{N}])\1*)$"#, options: .regularExpression) != nil
+    }
+
+    /// `<your-key>`, `[REDACTED]`, un comando tra backtick: il valore si apre con il delimitatore e questo si chiude sulla stessa riga.
+    static func isDelimited(_ ns: NSString, value r: NSRange) -> Bool {
+        guard let close = [60: ">", 91: "]", 96: "`"][Int(ns.character(at: r.location))] else { return false }
+        let rest = ns.substring(with: NSRange(location: r.location + 1, length: min(200, ns.length - r.location - 1)))
+        return rest.prefix { $0 != "\n" }.contains(close)
     }
 
     /// Dati personali italiani (regole e checksum dalla rete regex di rizzo-pii), solo con `pii: true`.
@@ -131,7 +129,8 @@ public enum Secrets {
                 if kind == "CARD", !luhn(v) { continue }
                 if kind == "IBAN", !iban(v.replacingOccurrences(of: " ", with: "")) { continue }
                 if kind == "OPENAI_KEY", !v.contains(where: \.isNumber) { continue } // es. .sk-loading-spinner-container
-                if kind == "PASSWORD" || kind == "TOKEN", isPlaceholder(v) { continue }
+                if kind == "PASSWORD", v.allSatisfy(\.isNumber) { continue } // TTL, porte; un token di sole cifre resta un token
+                if kind == "PASSWORD" || kind == "TOKEN", isPlaceholder(v) || isDelimited(ns, value: r) { continue }
                 if kind == "PASSWORD", closesString(ns, value: r) { continue }
                 if kind == "CF", !cf(v.uppercased()) { continue }
                 if kind == "PIVA", !piva(v) { continue }

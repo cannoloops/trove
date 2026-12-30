@@ -184,8 +184,7 @@ import Testing
     @Test func quoteAfterEqualsClosesAString() {
         for s in [#"print("TOKEN=" + token + " ok")"#, #"line("OPENAI_API_KEY=", clean ? "a" : "b", hot: clean)"#,
                   #"Text("\(Text(verbatim: "ANTHROPIC_API_KEY=").bold())\(Text(verbatim: p == 2 ? "a" : "b"))")"#,
-                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#,
-                  #"print("export TOKEN=" + token + " ok")"#, #""--api-key TOKEN=" + t + " x""#, #""&token="+token+"&x""#] {
+                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#] {
             #expect(kinds(s) == [], "\(s)")
         }
         #expect(Secrets.redact(#"export DB_PASSWORD="Xk9 mP2""#).text == #"export DB_PASSWORD="<PASSWORD_1>""#)
@@ -207,6 +206,42 @@ import Testing
         #expect(Secrets.redact("usa TOKEN=abc123.").text == "usa TOKEN=<PASSWORD_1>.")
         #expect(Secrets.redact("TOKEN=abc123))))))))))").text == "TOKEN=<PASSWORD_1>))))))))))")
         #expect(Secrets.redact("`machine host login utente password segreto9`, poi").text == "`machine host login utente password <PASSWORD_1>`, poi")
+    }
+
+    /// Nel dubbio si maschera: un apostrofo prima sulla riga non deve lasciare la password in chiaro.
+    @Test func apostrophesDoNotUnmaskPasswords() {
+        for s in ["Don't forget, password: 'hunter22'", "Here's the login. password = 'hunter22'", #"echo "don't"; export DB_PASSWORD='hunter22'"#,
+                  #"const s = "it's"; const password = 'hunter22';"#, #"{"msg": "say \"hi", "password": "hunter22"}"#,
+                  #"const note = 'x' + "y\""; const apiKey = "k3y-9f8a7b6c";"#, #"he said "hi and PASSWORD="hunter22""#,
+                  "echo 'don't'; export DB_PASSWORD='hunter22'", "const s = 'it's'; const password = 'hunter22';",
+                  #"{'msg': 'say \'hi', 'password': 'hunter22'}"#, "he said 'hi and PASSWORD='hunter22'",
+                  "l'utente c'è, password: 'hunter22'", "it's TOKEN='abc def'"] {
+            #expect(kinds(s) == ["PASSWORD"], "\(s)")
+        }
+    }
+
+    /// Un token di sole cifre in un header è una credenziale; lo scarto dei numeri vale solo per le password (TTL, porte).
+    @Test func numericTokensAreRedacted() {
+        for s in ["X-API-Key: 1234567890123456", "Authorization: Token 12345678901234", "Authorization: Bearer 1234567890123456789012"] {
+            #expect(kinds(s) == ["TOKEN"], "\(s)")
+        }
+        #expect(kinds("PASSWORD_TTL=3600") == [])
+    }
+
+    /// Un valore è un segnaposto solo se lo è per intero, non se contiene quelle parole o inizia con quei caratteri.
+    @Test func placeholdersMustBeTheWholeValue() {
+        for s in ["password='my-example-pw1'", "SECRET=prod_example_9f8a7b6c", "API_KEY=your-9f8a7b6c5d4e3f2a", "PASSWORD=example-Pa55w0rd",
+                  #"api_key: "your_real_k3y_9f8a""#, "PASSWORD=...hidden123real", #"password: "...S3cret!""#, "PASSWORD=`tick-pw-12345",
+                  "PASSWORD=!@#$%^&*", #"password: "*&^%$#@!""#, "PASSWORD=<3mylove99", "PASSWORD=[abc123"] {
+            #expect(kinds(s) == ["PASSWORD"], "\(s)")
+        }
+        for s in ["Authorization: Bearer your-9f8a7b6c5d4e3f2a1b0c", "Authorization: Bearer abc-example-9f8a7b6c5d4e3f"] {
+            #expect(kinds(s) == ["TOKEN"], "\(s)")
+        }
+        for s in ["DB_PASSWORD=changeme", "PASSWORD=example", "API_KEY=your-api-key", "API_KEY=YOUR_API_KEY", "PASSWORD=xxxxxxxx", #"password: "....""#,
+                  #"password: "…………""#, "PASSWORD=********", "DB_PASSWORD=`cat /run/secret`", "TOKEN=<your-token>", "password: [REDACTED]", "TOKEN=${TOKEN}"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
     }
 
     @Test func closingPunctuationIsLinear() {
