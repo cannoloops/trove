@@ -51,7 +51,7 @@ struct TutorialView: View {
         case 2: SearchScene(still: still)
         case 3: CleanScene(still: still)
         case 4: AgentScene(still: still)
-        default: WhyScene()
+        default: WhyScene(still: still)
         }
     }
 
@@ -335,7 +335,8 @@ private struct AgentScene: View {
     let still: Bool
 
     var body: some View {
-        PhaseAnimator(still ? [2] : [0, 1, 2]) { p in
+        // fermo sulla fase in cui Trove propone di oscurare: è il punto della scena
+        PhaseAnimator(still ? [1] : [0, 1, 2]) { p in
             HStack(spacing: 16) {
                 FakeWindow(title: "claude.ai") { chat(p) }
                 FakeWindow(title: "Terminale") { terminal(p >= 1) }.environment(\.colorScheme, .dark)
@@ -392,6 +393,7 @@ private struct AgentScene: View {
 
 /// Le quattro differenze, a cascata.
 private struct WhyScene: View {
+    let still: Bool
     @State private var shown = false
     private let tiles: [(String, LocalizedStringKey, LocalizedStringKey)] = [
         ("lock.laptopcomputer", "Resta sul tuo Mac", "Niente account né cloud. Il backup su Google Drive è facoltativo."),
@@ -420,7 +422,7 @@ private struct WhyScene: View {
         .padding(14).frame(width: 290, height: 84, alignment: .topLeading)
         .background(Color.cardSurface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Color.hairline, lineWidth: 0.5))
-        .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 16)
+        .opacity(shown || still ? 1 : 0).offset(y: shown || still ? 0 : 16) // movimento ridotto: riquadri già al loro posto
         .animation(.spring(duration: 0.5, bounce: 0.2).delay(Double(i) * 0.08), value: shown)
         .accessibilityElement(children: .combine)
     }
