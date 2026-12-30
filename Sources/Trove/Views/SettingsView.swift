@@ -20,7 +20,7 @@ final class SettingsModel: ObservableObject {
     @Published var backupStatus: String?
     @Published var lastBackup: Date?
     @Published var trusted = Paster.isTrusted
-    let driveFolder = Backup.driveFolder()
+    let driveFolder: URL?
 
     var onCombo: (HotKey.Combo) -> Bool = { _ in true }
     var onBackup: () -> Void = {}
@@ -28,7 +28,10 @@ final class SettingsModel: ObservableObject {
     var onClear: () -> Void = {}
     var onTutorial: () -> Void = {}
 
-    init() { lastBackup = driveFolder.flatMap(Backup.lastBackupDate(at:)) }
+    init(driveFolder: URL? = Backup.driveFolder()) {
+        self.driveFolder = driveFolder
+        lastBackup = driveFolder.flatMap(Backup.lastBackupDate(at:))
+    }
 
     func setLogin(_ on: Bool) {
         do {

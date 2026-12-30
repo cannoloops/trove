@@ -6,16 +6,19 @@ import SwiftUI
 enum Toast {
     private static var panel: NSPanel?
 
-    static func show(_ title: String, detail: String) {
-        panel?.orderOut(nil)
-        let view = VStack(alignment: .leading, spacing: 3) {
+    static func view(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Label(title, systemImage: "lock.fill").font(Theme.ui(13, .semibold)).foregroundStyle(Color.trove)
             Text(detail).font(Theme.ui(11)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .padding(12) // spazio per l'ombra del vetro
-        let host = NSHostingView(rootView: view)
+    }
+
+    static func show(_ title: String, detail: String) {
+        panel?.orderOut(nil)
+        let host = NSHostingView(rootView: view(title, detail: detail))
         let size = host.fittingSize
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         p.level = .statusBar

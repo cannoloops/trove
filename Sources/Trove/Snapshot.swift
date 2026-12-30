@@ -8,14 +8,25 @@ import TroveCore
 enum Snapshot {
     static func run(_ dir: URL) {
         let data = FileManager.default.temporaryDirectory.appendingPathComponent("trove-snap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: data) }
         let store = try! Store(directory: data)
         seed(store)
         let model = AppModel(store: store)
         RunLoop.main.run(until: Date().addingTimeInterval(1.2))
         let actions = PanelActions(paste: { _, _ in }, copy: { _ in }, settings: {})
-        UserDefaults.standard.set(PanelEdge.bottom.rawValue, forKey: "panelEdge")
-        defer { UserDefaults.standard.removeObject(forKey: "panelEdge") }
-        for (mode, look) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+        // lato del pannello nel dominio volatile degli argomenti: le preferenze salvate non vengono toccate
+        func setEdge(_ e: PanelEdge) {
+            var d = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+            d["panelEdge"] = e.rawValue
+            UserDefaults.standard.setVolatileDomain(d, forName: UserDefaults.argumentDomain)
+        }
+        setEdge(.bottom)
+        // stato fisso, non quello di questo Mac: cartella Drive finta senza backup, permesso concesso
+        let settings = SettingsModel(driveFolder: data.appendingPathComponent("My Drive/Trove"))
+        settings.trusted = true
+        settings.launchAtLogin = false
+        let looks = [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)]
+        for (mode, look) in looks {
             func save(_ view: some View, _ size: NSSize, _ name: String) {
                 Snapshot.save(view, size: size, appearance: look, to: dir.appendingPathComponent("\(name)-\(mode).png"))
             }
@@ -23,9 +34,9 @@ enum Snapshot {
             model.selection = 1
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             save(PanelView(model: model, actions: actions), NSSize(width: 1500, height: PanelController.height), "panel")
-            UserDefaults.standard.set(PanelEdge.left.rawValue, forKey: "panelEdge")
+            setEdge(.right) // il lato predefinito; a sinistra il pannello è identico
             save(PanelView(model: model, actions: actions), NSSize(width: PanelController.sideWidth, height: 900), "panel-side")
-            UserDefaults.standard.set(PanelEdge.bottom.rawValue, forKey: "panelEdge")
+            setEdge(.bottom)
             model.query = "dentista"
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             save(PanelView(model: model, actions: actions), NSSize(width: 1500, height: PanelController.height), "panel-search")
@@ -35,13 +46,24 @@ enum Snapshot {
             if let it = store.all().first(where: { $0.kind == .image }) {
                 save(PreviewView(item: it, store: store), NSSize(width: 640, height: 460), "preview")
             }
-            save(SettingsView(s: SettingsModel(), app: model), NSSize(width: 560, height: 820), "settings")
+            save(SettingsView(s: settings, app: model), NSSize(width: 560, height: 1040), "settings")
+            let toast = Toast.view(String(localized: "1 segreto oscurato con un segnaposto"), detail: String(localized: "⌥↩ incolla sempre la versione senza segreti."))
+            save(toast, NSSize(width: 420, height: 90), "toast")
             for p in 0..<6 { save(TutorialView(combo: "⇧⌘V", page: p) {}, NSSize(width: 680, height: 500), "tutorial-\(p)") }
             for p in 1..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, frozen: true), NSSize(width: 680, height: 500), "scene-\(p)") }
-            UserDefaults.standard.set(PanelEdge.left.rawValue, forKey: "panelEdge")
+            setEdge(.left)
             save(TutorialView(combo: "⇧⌘V", page: 1) {}, NSSize(width: 680, height: 500), "tutorial-1-side")
             save(TutorialView(combo: "⇧⌘V", page: 1, onDone: {}, frozen: true), NSSize(width: 680, height: 500), "scene-1-side")
-            UserDefaults.standard.set(PanelEdge.bottom.rawValue, forKey: "panelEdge")
+            setEdge(.bottom)
+        }
+        // filtro senza elementi e campo vuoto: via l'unico colore dei dati d'esempio
+        if let c = store.all().first(where: { $0.kind == .color }) { model.delete(c) }
+        model.query = ""
+        model.kindFilter = .color
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        for (mode, look) in looks {
+            Snapshot.save(PanelView(model: model, actions: actions), size: NSSize(width: 1500, height: PanelController.height),
+                          appearance: look, to: dir.appendingPathComponent("panel-empty-filter-\(mode).png"))
         }
     }
 
