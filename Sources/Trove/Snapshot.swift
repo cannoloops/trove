@@ -55,7 +55,7 @@ enum Snapshot {
             save(Toast.view(String(localized: "Backup non riuscito"), detail: String(localized: "La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto.")), NSSize(width: 620, height: 90), "toast-backup")
             for p in 0..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, fixedTrust: true), NSSize(width: 680, height: 500), "tutorial-\(p)") }
             for p in 1..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, frozen: true, fixedTrust: true), NSSize(width: 680, height: 500), "scene-\(p)") }
-            setEdge(.left)
+            setEdge(.right) // il lato predefinito
             save(TutorialView(combo: "⇧⌘V", page: 1) {}, NSSize(width: 680, height: 500), "tutorial-1-side")
             save(TutorialView(combo: "⇧⌘V", page: 1, onDone: {}, frozen: true), NSSize(width: 680, height: 500), "scene-1-side")
             setEdge(.bottom)
