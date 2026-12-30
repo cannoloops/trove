@@ -72,7 +72,8 @@ public enum Secrets {
     static let notCode = #"(?![^\s"'#]*[()\[\]])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
     /// `"TOKEN=" + token`: la virgoletta prima del «valore» chiude una stringa aperta subito prima della chiave (`"API_KEY=", x`),
     /// quindi ciò che segue è codice. Solo questo indizio locale: contare le virgolette sulla riga lasciava in chiaro
-    /// le password dopo un apostrofo (`Don't forget, password: 'hunter22'`). `"export TOKEN=" + t` resta un falso positivo.
+    /// le password dopo un apostrofo qualsiasi. `"export TOKEN=" + t` resta un falso positivo.
+    /// Un apostrofo dopo una lettera è un'elisione (`l'API_KEY='…'`), non l'apertura di una stringa.
     static func closesString(_ ns: NSString, value: NSRange) -> Bool {
         var i = value.location - 2
         guard i >= 0, case let q = ns.character(at: i + 1), q == 34 || q == 39 else { return false } // " '
@@ -80,7 +81,8 @@ public enum Secrets {
         while i >= 0, [32, 9, 61, 58].contains(ns.character(at: i)) { i -= 1 } // spazi, `=`, `:`
         let keyEnd = i
         while i >= 0, keyEnd - i < 64, word(ns.character(at: i)) { i -= 1 }
-        return i >= 0 && i < keyEnd && ns.character(at: i) == q
+        guard i >= 0, i < keyEnd, ns.character(at: i) == q else { return false }
+        return q == 34 || i == 0 || !CharacterSet.letters.contains(UnicodeScalar(ns.character(at: i - 1)) ?? " ")
     }
     static let envKeys = "PASSWORD|PASSWD|PASSPHRASE|SECRET_KEY|PRIVATE_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
     static let keys = "password|passwd|passphrase|secret_?key|private_?key|client_secret|secret|api_?key|access_?key|token"

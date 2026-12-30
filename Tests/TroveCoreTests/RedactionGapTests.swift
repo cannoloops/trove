@@ -215,7 +215,8 @@ import Testing
                   #"const note = 'x' + "y\""; const apiKey = "k3y-9f8a7b6c";"#, #"he said "hi and PASSWORD="hunter22""#,
                   "echo 'don't'; export DB_PASSWORD='hunter22'", "const s = 'it's'; const password = 'hunter22';",
                   #"{'msg': 'say \'hi', 'password': 'hunter22'}"#, "he said 'hi and PASSWORD='hunter22'",
-                  "l'utente c'è, password: 'hunter22'", "it's TOKEN='abc def'"] {
+                  "l'utente c'è, password: 'hunter22'", "it's TOKEN='abc def'",
+                  "l'API_KEY='9f8a7b6c5d4e'", "il valore dell'API_KEY='9f8a7b6c5d4e'"] {
             #expect(kinds(s) == ["PASSWORD"], "\(s)")
         }
     }
