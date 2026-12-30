@@ -40,10 +40,10 @@ In the browser, masking isn't automatic. When you paste with ⌘V into claude.ai
 Trove can back up to **Google Drive for desktop**. Install it and sign in, then Trove writes to `My Drive/Trove` (the folder name follows your Drive language) and Drive syncs it.
 
 - **Automatic backup** is off by default; when enabled it runs at most once every 24 hours (Settings › Backup to Google Drive). The backup is not encrypted: it contains your whole history, secrets included.
-- **Back Up Now** is in the menu bar icon and in Settings.
+- **Back Up Now** is in the menu bar icon and in Settings. It replaces the existing backup with this Mac's history.
 - **Restore from Backup…** replaces the history on this Mac with the backup and relaunches Trove. The backup is checked before anything local is touched.
 
-To move to a new Mac: install Trove and Google Drive, wait for `My Drive/Trove` to sync, then restore.
+To move to a new Mac: install Trove and Google Drive, wait for `My Drive/Trove` to sync, then restore before making any backup: a backup from the new Mac would replace the old one.
 
 ## Privacy
 
