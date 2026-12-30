@@ -13,6 +13,17 @@ import Testing
         #expect(try Store(directory: dataDir).count() == 1)
     }
 
+    /// Un file vuoto supera `quick_check` ma non è un backup: senza la tabella `items` il ripristino si rifiuta.
+    @Test func emptyBackupFileIsRejected() throws {
+        let dataDir = tempDir(), bad = tempDir()
+        let s = try Store(directory: dataDir)
+        try s.insert(textItem("prezioso"))
+        s.close()
+        try Data().write(to: bad.appendingPathComponent("trove.sqlite"))
+        #expect(throws: BackupError.backupCorrupted) { try Backup.restore(from: bad, dataDir: dataDir) }
+        #expect(try Store(directory: dataDir).count() == 1)
+    }
+
     @Test func truncatedBlobIsRecopied() throws {
         let dataDir = tempDir(), dest = tempDir()
         let s = try Store(directory: dataDir)

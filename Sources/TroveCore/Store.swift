@@ -194,7 +194,7 @@ public final class Store: @unchecked Sendable {
         guard sqlite3_step(st) == SQLITE_DONE else { throw StoreError.sqlite(String(cString: sqlite3_errmsg(ro))) }
     }
 
-    /// true se `url` è un database SQLite integro.
+    /// true se `url` è un database SQLite integro con la tabella `items`: un file vuoto supera `quick_check` ma non è un backup.
     public static func isValidDatabase(_ url: URL) -> Bool {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
@@ -202,8 +202,10 @@ public final class Store: @unchecked Sendable {
         var st: OpaquePointer?
         guard sqlite3_prepare_v2(db, "PRAGMA quick_check", -1, &st, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(st) }
-        guard sqlite3_step(st) == SQLITE_ROW, let r = sqlite3_column_text(st, 0) else { return false }
-        return String(cString: r) == "ok"
+        guard sqlite3_step(st) == SQLITE_ROW, let r = sqlite3_column_text(st, 0), String(cString: r) == "ok" else { return false }
+        var items: OpaquePointer?
+        defer { sqlite3_finalize(items) }
+        return sqlite3_prepare_v2(db, "SELECT count(*) FROM items", -1, &items, nil) == SQLITE_OK
     }
 
     // MARK: private
