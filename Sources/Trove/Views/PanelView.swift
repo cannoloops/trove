@@ -37,13 +37,15 @@ struct PanelView: View {
             VStack(spacing: 8) {
                 HStack { logo; Spacer(); countAndSettings }
                 searchField
-                ScrollView(.horizontal, showsIndicators: false) { filterBar }
+                // due righe: in 320 pt sette filtri non stanno in una, e uno scorrimento orizzontale senza indizi li nasconde
+                VStack(alignment: .leading, spacing: 2) { filterBar(filters.prefix(4)); filterBar(filters.suffix(3)) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
             HStack(spacing: 12) {
                 logo
                 searchField.frame(maxWidth: 480)
-                filterBar
+                filterBar(filters[...])
                 Spacer()
                 countAndSettings
             }
@@ -58,7 +60,8 @@ struct PanelView: View {
     private var searchField: some View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Cerca  ·  tipo:immagine  app:Safari  oggi", text: $model.query)
+                // nel pannello laterale gli esempi di filtro non ci stanno
+                TextField(edge.isVertical ? "Cerca" : "Cerca  ·  tipo:immagine  app:Safari  oggi" as LocalizedStringKey, text: $model.query)
                     .textFieldStyle(.plain)
                     .font(Theme.ui(14))
                     .focused($searchFocused)
@@ -98,7 +101,7 @@ struct PanelView: View {
     }
 
     /// Filtri a capsula senza cornice né divisori: il fondo della selezione scorre tra le voci.
-    private var filterBar: some View {
+    private func filterBar(_ filters: ArraySlice<(String, ClipKind?)>) -> some View {
         HStack(spacing: 2) {
             ForEach(filters, id: \.0) { name, kind in
                 let on = model.kindFilter == kind
