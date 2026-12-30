@@ -85,6 +85,17 @@ import Testing
         }
     }
 
+    /// `chiave: valore` a riga intera è YAML solo se il valore non ha la forma di un tipo o di un'espressione.
+    @Test func typedFieldsAndExpressionsAreNotYamlSecrets() {
+        for s in ["  password: string;", "    password: String,", "password: String?", "password: z.string().min(8)", "secret: process.env.SECRET!",
+                  "secret: config.secret", "password: string[]", "api_key: Optional[str] = None", "password: {"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+        for s in ["password: hunter22", "db_password: s3cret!x", "secret: my-value", "api_key: abc.def-123", "  pwd: Tr0ub4dor&3  "] {
+            #expect(kinds(s) == ["PASSWORD"], "\(s)")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql

@@ -39,9 +39,10 @@ public enum Secrets {
         ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>])"#, 1),
         // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`) con valore tra virgolette e senza spazi
         ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
-        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa).
+        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa)
+        // e non essere codice (`password: string;`).
         // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
-        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd|\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
+        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd|\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])\#(notCode)[^\s"'#]{3,}[^\s"'#,;{])[ \t]*$"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
         // Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
@@ -56,6 +57,9 @@ public enum Secrets {
         ("IBAN", #"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b"#, 0),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1), $0.2) }
 
+    /// Il valore non è codice: niente chiamate (`z.string().min(8)`), catene di identificatori (`process.env.SECRET!`),
+    /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
+    static let notCode = #"(?![^\s"'#]*[()])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
     static let envKeys = "PASSWORD|PASSWD|SECRET_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
     static let keys = "password|passwd|secret_?key|client_secret|secret|api_?key|access_?key|access_?token|auth_?token"
 
