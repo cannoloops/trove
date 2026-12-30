@@ -73,7 +73,8 @@ public enum Secrets {
         // forma con omocodia (cifre sostituite da LMNPQRSTUV): il checksum decide
         ("CF", #"\b[A-Za-z]{6}[\dLMNPQRSTUVlmnpqrstuv]{2}[A-Za-z][\dLMNPQRSTUVlmnpqrstuv]{2}[A-Za-z][\dLMNPQRSTUVlmnpqrstuv]{3}[A-Za-z]\b"#, 0),
         ("PIVA", #"(?<!\d)\d{11}(?!\d)"#, 0),
-        ("PHONE", #"(?<![\w.])(?:\+39[\s.\-]?)?(?:3\d{2}[\s.\-]?\d{3}[\s.\-]?\d{3,4}|0\d{1,3}[\s.\-]?\d{5,8})(?!\w)"#, 0),
+        // cellulare: 10 cifre (3xx + 7); fisso: prefisso che non inizia per 00. `350 000 000` e `0012345678` non sono telefoni
+        ("PHONE", #"(?<![\w.])(?:\+39[\s.\-]?)?(?:3\d{2}[\s.\-]?\d{3}[\s.\-]?\d{4}|0[1-9]\d{0,2}[\s.\-]?\d{5,8})(?!\w)"#, 0),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1), $0.2) }
 
     /// Oltre questo numero di caratteri il testo non viene analizzato (`Result.truncated`): le regex sono lineari, il tetto evita sorprese.

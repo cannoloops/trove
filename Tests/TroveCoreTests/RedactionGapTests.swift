@@ -75,6 +75,16 @@ import Testing
         }
     }
 
+    /// Un cellulare ha 10 cifre e un prefisso fisso non inizia per 00: grandezze e identificativi non sono telefoni.
+    @Test func phoneNeedsPlausibleShape() {
+        for s in ["file di 350 000 000 byte", "totale 350.000.000", "id 0012345678", "codice 00123-45678"] {
+            #expect(kinds(s, pii: true) == [], "\(s)")
+        }
+        for s in ["cell 339 1234567", "cell 3391234567", "tel +39 02 1234567", "ufficio 06 12345678", "+39 333 123 4567"] {
+            #expect(kinds(s, pii: true) == ["PHONE"], "\(s)")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql
