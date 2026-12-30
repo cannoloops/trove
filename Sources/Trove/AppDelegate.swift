@@ -79,9 +79,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             // tagsVersion 4: tag generati per lingua (it + en); gli elementi con tag vecchi si rigenerano una volta
             let retag = UserDefaults.standard.integer(forKey: "tagsVersion") < 4
-            let pending = await Task.detached(priority: .utility) {
-                retag ? store.all().map(\.id) : store.pendingEnrichmentIds()
+            let (cleaned, pending) = await Task.detached(priority: .utility) {
+                // prima della coda: i tag fatti solo di parole del prompt spariscono e l'elemento torna da arricchire
+                (store.cleanTags(), retag ? store.all().map(\.id) : store.pendingEnrichmentIds())
             }.value
+            if cleaned > 0 { model.reload() }
             enrich(pending)
             await enrichQueue?.value
             if retag { UserDefaults.standard.set(4, forKey: "tagsVersion") } // solo a lavoro finito: un riavvio a metà riprende
