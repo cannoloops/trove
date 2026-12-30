@@ -64,7 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.store.deleteAll(); self?.model.reload()
             try? FileManager.default.removeItem(at: Paster.cacheDir)
             // chi usa il backup automatico si aspetta che sparisca anche la copia su Drive; senza, la cartella non si crea
-            if self?.settings.autoBackup == true { self?.backupNow(manual: true, force: true) }
+            if self?.settings.autoBackup == true {
+                // resta vero finché un backup riesce: se Drive ora non c'è, lo svuota il prossimo backup
+                UserDefaults.standard.set(true, forKey: "backupEraseDue")
+                self?.backupNow(manual: true)
+            }
         }
 
         Theme.applyAppearance()
@@ -80,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // tagsVersion 4: tag generati per lingua (it + en); gli elementi con tag vecchi si rigenerano una volta
             let retag = UserDefaults.standard.integer(forKey: "tagsVersion") < 4
             let (cleaned, pending) = await Task.detached(priority: .utility) {
-                // prima della coda: i tag fatti solo di parole del prompt spariscono e l'elemento torna da arricchire
+                // toglie dai tag già salvati le parole del prompt (una volta: poi non trova più nulla)
                 (store.cleanTags(), retag ? store.all().map(\.id) : store.pendingEnrichmentIds())
             }.value
             if cleaned > 0 { model.reload() }
@@ -169,19 +173,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func backupIfDue() {
         guard settings.autoBackup, let dest = Backup.driveFolder() else { return }
-        if let last = Backup.lastBackupDate(at: dest), Date().timeIntervalSince(last) < 86400 { return }
+        // uno svuotamento da completare non aspetta le 24 ore
+        if !UserDefaults.standard.bool(forKey: "backupEraseDue"), let last = Backup.lastBackupDate(at: dest), Date().timeIntervalSince(last) < 86400 { return }
         backupNow(manual: false)
     }
 
-    /// `force`: dopo «Cancella tutto», l'archivio vuoto sovrascrive anche un backup pieno.
-    private func backupNow(manual: Bool, force: Bool = false) {
-        let store = store!
+    /// Dopo «Cancella tutto» (`backupEraseDue`) l'archivio vuoto sovrascrive anche un backup pieno.
+    private func backupNow(manual: Bool) {
+        let store = store!, force = UserDefaults.standard.bool(forKey: "backupEraseDue")
         settings.backupStatus = String(localized: "Backup in corso…")
         let settings = settings
         Task {
             let r = await Task.detached(priority: .utility) { Result { try Backup.runToDrive(store: store, force: force) } }.value
             switch r {
             case .success(let dest):
+                UserDefaults.standard.removeObject(forKey: "backupEraseDue")
                 settings.lastBackup = Backup.lastBackupDate(at: dest)
                 settings.backupStatus = String(localized: "Backup salvato in \(dest.path).")
             case .failure(let error):
@@ -190,8 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .wouldEraseBackup: String(localized: "La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto.")
                 default: nil
                 }
-                let detail = known ?? error.localizedDescription
-                settings.backupStatus = known ?? String(localized: "Backup non riuscito: \(detail)")
+                let detail = force ? String(localized: "Il backup su Google Drive non è ancora stato svuotato: lo sarà al prossimo backup.") : known ?? error.localizedDescription
+                settings.backupStatus = force ? detail : known ?? String(localized: "Backup non riuscito: \(detail)")
                 if manual { Toast.show(String(localized: "Backup non riuscito"), detail: detail, duration: 5) }
             }
         }

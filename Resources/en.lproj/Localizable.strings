@@ -202,3 +202,4 @@
 "Eliminato" = "Deleted";
 "⌘Z annulla" = "⌘Z to undo";
 "Scegline un’altra nelle Impostazioni, dall’icona di Trove nella barra dei menu." = "Pick another one in Settings, from the Trove icon in the menu bar.";
+"Il backup su Google Drive non è ancora stato svuotato: lo sarà al prossimo backup." = "The backup on Google Drive hasn’t been emptied yet: the next backup will empty it.";
