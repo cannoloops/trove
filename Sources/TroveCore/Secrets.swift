@@ -30,20 +30,38 @@ public enum Secrets {
         ("JWT", #"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"#, 0),
         ("TOKEN", #"\bBearer\s+([A-Za-z0-9._~+/\-]{16,}=*)"#, 1),
         ("TOKEN", #"(?i)\bAuthorization:\s*Basic\s+([A-Za-z0-9+/]{8,}=*)"#, 1),
+        ("AWS_KEY", #"(?i)\baws_?secret_?access_?key["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+])"#, 1),
         // variabili d'ambiente in maiuscolo che *finiscono* con la parola chiave: DB_PASSWORD=…, GITHUB_TOKEN=…, PGPASSWORD=…
-        ("PASSWORD", #"\b[A-Z0-9_]{0,40}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY)\s*[=:]\s*["']?([^\s"'<>(),;\[\]{}]{4,})"#, 1),
-        // chiavi JSON/YAML con valore tra virgolette: "password": "…"
-        ("PASSWORD", #"(?i)["']?\b(?:password|passwd|secret|client_secret|api_?key|access_?token|auth_?token)["']?\s*[:=]\s*["']([^"'\s]{4,})["']"#, 1),
+        // (nessun prefisso nella regex: provarlo a ogni posizione costa 40 passi per carattere)
+        // tra virgolette il valore arriva alla virgoletta di chiusura (spazi e simboli compresi)…
+        ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*(["'])((?:(?!\1)[^\n]){4,})\1"#, 2),
+        // …senza virgolette arriva allo spazio, meno la punteggiatura che lo chiude: `f(TOKEN=abc123);`
+        ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>])"#, 1),
+        // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`) con valore tra virgolette e senza spazi
+        ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
         // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa).
         // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
-        ("PASSWORD", #"(?im)^[ \t]*["']?(?:password|passwd|pwd|secret|client_secret|api_?key|access_?token|auth_?token)["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
+        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
+        // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
+        // Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
+        ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
         // riga di comando: --password x, --token=x; mysql -pSEGRETO
         ("PASSWORD", #"(?<!\S)--(?:password|passwd|token|api-key|secret)(?:=|\s+)([^\s"'\-][^\s"']{3,})"#, 1),
         ("PASSWORD", #"\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p([^\s"']{4,})"#, 1),
-        ("PASSWORD", #"://[^\s:/@]{1,64}:([^\s/]{1,128})@[^\s@/]+"#, 1),
+        ("PASSWORD", #"\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s+(?!\w+://)[^\s:"']{1,64}:([^\s"']{4,})"#, 1),
+        ("PASSWORD", #"://[^\s:/@]{0,64}:([^\s/]{1,128})@[^\s@/]+"#, 1),
         ("CARD", #"\b\d{4}(?:[ -]\d{4}){3}(?:\d{1,3})?\b|\b3[47]\d{2}[ -]\d{6}[ -]\d{5}\b"#, 0),
         ("IBAN", #"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b"#, 0),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1), $0.2) }
+
+    static let envKeys = "PASSWORD|PASSWD|SECRET_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
+    static let keys = "password|passwd|pwd|secret_?key|client_secret|secret|api_?key|access_?key|access_?token|auth_?token"
+
+    /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`, `[REDACTED]`).
+    static func isPlaceholder(_ v: String) -> Bool {
+        v.allSatisfy(\.isNumber) || ["true", "false", "null", "none", "nil", "undefined"].contains(v.lowercased())
+            || v.hasPrefix("<") || v.hasPrefix("[") || v.range(of: #"^\$[{(]?\w+[})]?$"#, options: .regularExpression) != nil
+    }
 
     /// Dati personali italiani (regole e checksum dalla rete regex di rizzo-pii), solo con `pii: true`.
     /// Dopo i segreti: `admin:pass@host` resta PASSWORD, non EMAIL.
@@ -63,23 +81,27 @@ public enum Secrets {
         let ns = s as NSString
         let scan = NSRange(location: 0, length: min(ns.length, limit))
         var taken: [(NSRange, String)] = []
+        // posizioni già coperte da un segreto: il controllo di sovrapposizione resta lineare anche con centomila match
+        var covered = [Bool](repeating: false, count: scan.length)
         for (kind, re, group) in pii ? rules + piiRules : rules {
             for m in re.matches(in: s, range: scan) {
                 let r = m.range(at: group)
-                guard r.location != NSNotFound, !taken.contains(where: { NSIntersectionRange($0.0, r).length > 0 }) else { continue }
+                guard r.location != NSNotFound, !covered[r.location..<NSMaxRange(r)].contains(true) else { continue }
                 let v = ns.substring(with: r)
                 if kind == "CARD", !luhn(v) { continue }
                 if kind == "IBAN", !iban(v.replacingOccurrences(of: " ", with: "")) { continue }
                 if kind == "OPENAI_KEY", !v.contains(where: \.isNumber) { continue } // es. .sk-loading-spinner-container
-                if kind == "PASSWORD", v.allSatisfy(\.isNumber) { continue }            // TTL, porte, conteggi
+                if kind == "PASSWORD", isPlaceholder(v) { continue }
                 if kind == "CF", !cf(v.uppercased()) { continue }
                 if kind == "PIVA", !piva(v) { continue }
                 taken.append((r, kind))
+                for i in r.location..<NSMaxRange(r) { covered[i] = true }
             }
         }
         taken.sort { $0.0.location < $1.0.location }
         var counters: [String: Int] = [:], names: [String: String] = [:]
         var found: [(String, String)] = []
+        var out = "", pos = 0
         for (r, kind) in taken {
             let v = ns.substring(with: r)
             if names[v] == nil {
@@ -87,10 +109,10 @@ public enum Secrets {
                 names[v] = "<\(kind)_\(counters[kind]!)>"
                 found.append((kind, v))
             }
+            out += ns.substring(with: NSRange(location: pos, length: r.location - pos)) + names[v]!
+            pos = NSMaxRange(r)
         }
-        let out = NSMutableString(string: s)
-        for (r, _) in taken.reversed() { out.replaceCharacters(in: r, with: names[ns.substring(with: r)]!) }
-        return Result(text: out as String, found: found, truncated: ns.length > limit)
+        return Result(text: out + ns.substring(from: pos), found: found, truncated: ns.length > limit)
     }
 
     public static func contains(_ s: String) -> Bool { !redact(String(s.prefix(20000))).found.isEmpty }

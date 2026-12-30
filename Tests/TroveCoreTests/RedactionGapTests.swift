@@ -22,6 +22,45 @@ import Testing
         #expect(Secrets.redact("Authorization: Basic dXNlcjpwYXNzd29yZA==").text == "Authorization: Basic <TOKEN_1>")
     }
 
+    @Test func assignmentsInAnyCaseAndWithSymbols() {
+        for (s, want) in [
+            ("password=hunter22", "password=<PASSWORD_1>"),
+            (#""db_password": "s3cret!x""#, #""db_password": "<PASSWORD_1>""#),
+            ("db_password: s3cret!x", "db_password: <PASSWORD_1>"),
+            ("client_secret=abc123def456&x=1", "client_secret=<PASSWORD_1>&x=1"),
+            ("SECRET_KEY = 'abc12345'", "SECRET_KEY = '<PASSWORD_1>'"),
+            ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "aws_secret_access_key = <AWS_KEY_1>"),
+            // simboli nel valore: prima restava in chiaro, o redatto a metà
+            ("DB_PASSWORD=Xk9;mP2(qR7{w", "DB_PASSWORD=<PASSWORD_1>"),
+            (#"DB_PASSWORD="Xk9;mP2 (qR7{w""#, #"DB_PASSWORD="<PASSWORD_1>""#),
+            ("DB_PASSWORD=p@ss(word)1", "DB_PASSWORD=<PASSWORD_1>"),
+            ("export FOO_TOKEN=abc123; echo ok", "export FOO_TOKEN=<PASSWORD_1>; echo ok"),
+            ("curl -u admin:s3cretpw https://x.io", "curl -u admin:<PASSWORD_1> https://x.io"),
+            ("redis://:s3cretpw@host:6379", "redis://:<PASSWORD_1>@host:6379"),
+        ] {
+            #expect(Secrets.redact(s).text == want)
+        }
+    }
+
+    @Test func placeholdersAndCodeAreNotSecrets() {
+        for s in ["TOKEN: true", "API_KEY=$API_KEY", "API_KEY=${API_KEY}", "PASSWORD=<your-password>", "PASSWORD: [REDACTED]",
+                  #"password=os.getenv("DB_PASS")"#, "connect(user=u, password=password, port=5432)",
+                  #""forgot_password": "Forgot your password?""#, "secret_key_base: vedi il wiki", "curl -u https://x.io"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
+    /// Le regole nuove restano lineari: nessun input grande quanto il limite deve bloccare la redazione.
+    @Test func assignmentRulesAreLinear() {
+        let n = Secrets.limit
+        for unit in ["TOKEN=)", "password=", "password=a", "a.b-", "PASSWORD=\"", "curl -u ", "db_password: ", "x:y@", "password:\n", "API_KEY = '"] {
+            let s = String(repeating: unit, count: n / unit.count)
+            let t = Date()
+            _ = Secrets.redact(s, pii: true)
+            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql
