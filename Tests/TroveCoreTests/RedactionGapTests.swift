@@ -130,6 +130,41 @@ import Testing
         }
     }
 
+    @Test func iniNetrcAndMoreKeyNames() {
+        for (s, want) in [
+            ("password = hunter22", "password = <PASSWORD_1>"),
+            ("[client]\nuser = root\npassword = s3cretpw\nport = 3306", "[client]\nuser = root\npassword = <PASSWORD_1>\nport = 3306"),
+            ("machine api.x.io login me password s3cretpw", "machine api.x.io login me password <PASSWORD_1>"),
+            ("machine api.x.io\n  login me\n  password s3cretpw", "machine api.x.io\n  login me\n  password <PASSWORD_1>"),
+            ("default login anon password s3cretpw", "default login anon password <PASSWORD_1>"),
+            (#"curl -H "Api-Key: 9f8e7d6c5b4a39281716" https://x.io"#, #"curl -H "Api-Key: <TOKEN_1>" https://x.io"#),
+            ("passphrase: correct-horse-9", "passphrase: <PASSWORD_1>"),
+            ("SSH_PASSPHRASE=correct-horse", "SSH_PASSPHRASE=<PASSWORD_1>"),
+            ("private_key: MIIEvQIBADANBgkqhkiG9w0BAQEFAAS", "private_key: <PASSWORD_1>"),
+        ] {
+            #expect(Secrets.redact(s).text == want)
+        }
+    }
+
+    @Test func iniRuleSparesCodeAndProse() {
+        for s in ["password = getpass.getpass()", "self.password = password", "password = args.password", #"password = os.environ["DB_PASS"]"#,
+                  "password = None", "token = tokens[0]", "secret = 42", "const password = hunter22", "password = a + b2", "password = hunter22;",
+                  "login e password dimenticati", "inserisci login utente password segreta", "the machine needs a login and a password reset",
+                  "passphrase = richiesta", "Api-Key: vedi sotto", "private key: conservala bene"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
+    @Test func iniAndNetrcRulesAreLinear() {
+        let n = Secrets.limit
+        for unit in ["password = ", "password = a.b\n", "machine ", "machine a login ", "machine\n", "default login a password ", "Api-Key: ", "api-", "passphrase=", "private_key = "] {
+            let s = String(repeating: unit, count: n / unit.count)
+            let t = Date()
+            _ = Secrets.redact(s, pii: true)
+            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql

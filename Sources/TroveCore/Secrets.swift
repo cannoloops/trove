@@ -31,7 +31,7 @@ public enum Secrets {
         ("TOKEN", #"\bBearer\s+([A-Za-z0-9._~+/\-]{16,}=*)"#, 1),
         ("TOKEN", #"(?i)\bAuthorization:[ \t]*(?:Basic|Token|ApiKey)[ \t]+([A-Za-z0-9._~+/\-]{8,}=*)"#, 1),
         // header HTTP: X-API-Key, x-auth-token, X-Vault-Token… e i cookie, che sono credenziali per intero
-        ("TOKEN", #"(?i)\bx-[a-z\-]{0,30}(?:key|token|secret|auth)[ \t]*:[ \t]*([^\s"']{8,})"#, 1),
+        ("TOKEN", #"(?i)\b(?:x-[a-z\-]{0,30}(?:key|token|secret|auth)|api-key)[ \t]*:[ \t]*([^\s"']{8,})"#, 1),
         ("TOKEN", #"(?i)\b(?:Set-)?Cookie:[ \t]*([\w.\-]{1,64}=[^\s;"']{8,}[^\n"']*)"#, 1),
         ("AWS_KEY", #"(?i)\baws_?secret_?access_?key["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+])"#, 1),
         // variabili d'ambiente in maiuscolo che *finiscono* con la parola chiave: DB_PASSWORD=…, GITHUB_TOKEN=…, PGPASSWORD=…
@@ -42,15 +42,17 @@ public enum Secrets {
         ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>])"#, 1),
         // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`) con valore tra virgolette e senza spazi
         ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
-        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa)
-        // e non essere codice (`password: string;`).
-        // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
-        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd|\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])\#(notCode)[^\s"'#]{3,}[^\s"'#,;{])[ \t]*$"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
-        // Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
+        // Prima della regola a riga intera, che altrimenti prenderebbe anche `&x=1`. Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
+        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa)
+        // e non essere codice (`password: string;`). Vale anche per i file INI: `password = hunter22`.
+        // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
+        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd["']?[ \t]*:|(?:\#(keys))["']?[ \t]*[:=])[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])\#(notCode)[^\s"'#]{3,}[^\s"'#,;{])[ \t]*$"#, 1),
         // riga di comando: --password x, --token=x; mysql -pSEGRETO
         ("PASSWORD", #"(?<!\S)--(?:password|passwd|token|api-key|secret)(?:=|\s+)([^\s"'\-][^\s"']{3,})"#, 1),
+        // .netrc: `machine host login utente password segreto`, anche su più righe
+        ("PASSWORD", #"(?i)\b(?:machine\s+\S{1,200}|default)\s+login\s+\S{1,200}\s+password\s+([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\b(?:sshpass|docker[ \t]+login)\b[^\n]{0,200}?\s-p[ \t]*([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s+(?!\w+://)[^\s:"']{1,64}:([^\s"']{4,})"#, 1),
@@ -63,9 +65,9 @@ public enum Secrets {
 
     /// Il valore non è codice: niente chiamate (`z.string().min(8)`), catene di identificatori (`process.env.SECRET!`),
     /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
-    static let notCode = #"(?![^\s"'#]*[()])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
-    static let envKeys = "PASSWORD|PASSWD|SECRET_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
-    static let keys = "password|passwd|secret_?key|client_secret|secret|api_?key|access_?key|token"
+    static let notCode = #"(?![^\s"'#]*[()\[\]])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
+    static let envKeys = "PASSWORD|PASSWD|PASSPHRASE|SECRET_KEY|PRIVATE_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
+    static let keys = "password|passwd|passphrase|secret_?key|private_?key|client_secret|secret|api_?key|access_?key|token"
 
     /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`, `[REDACTED]`).
     static func isPlaceholder(_ v: String) -> Bool {
