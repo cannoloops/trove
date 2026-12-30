@@ -102,7 +102,7 @@ final class AppModel: ObservableObject {
         Search.run(q, store: store, corpus: corpus, expansions: expansions, limit: 2000)
     }
 
-    /// Aggiorna un solo elemento nel corpus (dopo l'arricchimento) senza rileggere tutto il DB.
+    /// Aggiorna un solo elemento già nel corpus (dopo l'arricchimento) senza rileggere tutto il DB.
     func refresh(_ id: Int64) {
         let store = store
         Task {
@@ -110,7 +110,9 @@ final class AppModel: ObservableObject {
             // dopo la lettura, non prima: nel frattempo l'elemento può essere stato eliminato (o l'eliminazione annullata)
             guard id != pendingDelete?.item.id else { return }
             it.rtf = nil; it.html = nil // il corpus resta leggero
-            if let i = corpus.firstIndex(where: { $0.id == id }) { corpus[i] = it } else { corpus.insert(it, at: 0) }
+            // solo se è ancora in elenco: quelli nuovi li porta `reload`, quelli eliminati non devono rientrare
+            guard let i = corpus.firstIndex(where: { $0.id == id }) else { return }
+            corpus[i] = it
             if !query.isEmpty || kindFilter != nil { runSearch() }
             else if let i = results.firstIndex(where: { $0.id == id }) { results[i] = it }
         }

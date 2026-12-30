@@ -92,4 +92,22 @@ import TroveCore
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.results.isEmpty)
     }
+
+    /// `refresh` aggiorna ciò che è in elenco, non aggiunge: un elemento tolto dal corpus (eliminato in via definitiva
+    /// mentre `refresh` leggeva) non deve rientrare.
+    @Test func refreshDoesNotAddMissingItems() async throws {
+        let (model, item) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        try await wait { model.totalCount == 1 }
+        let other = try model.store.insert(ClipItem(kind: .text, text: "fuori dal corpus", hash: UUID().uuidString))
+        model.refresh(other)
+        try await Task.sleep(for: .milliseconds(150))
+        model.query = "corpus"
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.results.isEmpty)
+        model.refresh(item.id) // quello in elenco si aggiorna ancora
+        model.query = "ritrovare"
+        try await wait { model.results.first?.id == item.id }
+        #expect(model.results.first?.id == item.id)
+    }
 }
