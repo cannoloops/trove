@@ -29,7 +29,10 @@ public enum Secrets {
         ("STRIPE_KEY", #"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"#, 0),
         ("JWT", #"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"#, 0),
         ("TOKEN", #"\bBearer\s+([A-Za-z0-9._~+/\-]{16,}=*)"#, 1),
-        ("TOKEN", #"(?i)\bAuthorization:\s*Basic\s+([A-Za-z0-9+/]{8,}=*)"#, 1),
+        ("TOKEN", #"(?i)\bAuthorization:[ \t]*(?:Basic|Token|ApiKey)[ \t]+([A-Za-z0-9._~+/\-]{8,}=*)"#, 1),
+        // header HTTP: X-API-Key, x-auth-token, X-Vault-Token… e i cookie, che sono credenziali per intero
+        ("TOKEN", #"(?i)\bx-[a-z\-]{0,30}(?:key|token|secret|auth)[ \t]*:[ \t]*([^\s"']{8,})"#, 1),
+        ("TOKEN", #"(?i)\b(?:Set-)?Cookie:[ \t]*([\w.\-]{1,64}=[^\s;"']{8,}[^\n"']*)"#, 1),
         ("AWS_KEY", #"(?i)\baws_?secret_?access_?key["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+])"#, 1),
         // variabili d'ambiente in maiuscolo che *finiscono* con la parola chiave: DB_PASSWORD=…, GITHUB_TOKEN=…, PGPASSWORD=…
         // (nessun prefisso nella regex: provarlo a ogni posizione costa 40 passi per carattere)
@@ -48,6 +51,7 @@ public enum Secrets {
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
         // riga di comando: --password x, --token=x; mysql -pSEGRETO
         ("PASSWORD", #"(?<!\S)--(?:password|passwd|token|api-key|secret)(?:=|\s+)([^\s"'\-][^\s"']{3,})"#, 1),
+        ("PASSWORD", #"\b(?:sshpass|docker[ \t]+login)\b[^\n]{0,200}?\s-p[ \t]*([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s+(?!\w+://)[^\s:"']{1,64}:([^\s"']{4,})"#, 1),
         ("PASSWORD", #"://[^\s:/@]{0,64}:([^\s/]{1,128})@[^\s@/]+"#, 1),
@@ -61,7 +65,7 @@ public enum Secrets {
     /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
     static let notCode = #"(?![^\s"'#]*[()])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
     static let envKeys = "PASSWORD|PASSWD|SECRET_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
-    static let keys = "password|passwd|secret_?key|client_secret|secret|api_?key|access_?key|access_?token|auth_?token"
+    static let keys = "password|passwd|secret_?key|client_secret|secret|api_?key|access_?key|token"
 
     /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`, `[REDACTED]`).
     static func isPlaceholder(_ v: String) -> Bool {

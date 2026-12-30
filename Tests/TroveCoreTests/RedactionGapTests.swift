@@ -96,6 +96,40 @@ import Testing
         }
     }
 
+    @Test func headersTokensAndDashP() {
+        for (s, want) in [
+            ("X-API-Key: 9f8e7d6c5b4a39281716", "X-API-Key: <TOKEN_1>"),
+            (#"curl -H "x-auth-token: 9f8e7d6c5b4a39281716" https://x.io"#, #"curl -H "x-auth-token: <TOKEN_1>" https://x.io"#),
+            ("Authorization: Token 9f8e7d6c5b4a39281716", "Authorization: Token <TOKEN_1>"),
+            ("Cookie: sessionid=9f8e7d6c5b4a39281716abcd; theme=dark", "Cookie: <TOKEN_1>"),
+            (#"{"token": "abc123def456ghi789"}"#, #"{"token": "<PASSWORD_1>"}"#),
+            ("https://x.io/cb?token=abcd1234efgh5678&x=1", "https://x.io/cb?token=<PASSWORD_1>&x=1"),
+            ("sshpass -p s3cretpw ssh host", "sshpass -p <PASSWORD_1> ssh host"),
+            ("docker login -u me -p s3cretpw registry.io", "docker login -u me -p <PASSWORD_1> registry.io"),
+        ] {
+            #expect(Secrets.redact(s).text == want)
+        }
+    }
+
+    @Test func headerAndTokenRulesSpareCodeAndProse() {
+        for s in ["Cookie: accetta tutti i cookie del sito", "Il token: scade domani", "max_tokens: 1024", "token: string;",
+                  #"token = request.headers.get("x")"#, "tokenizer = AutoTokenizer.from_pretrained(name)", #"if token == "else" { }"#,
+                  "x-requested-with: XMLHttpRequest", "X-Frame-Options: DENY", "docker run -p 8080:8080 nginx", "mkdir -p build/release",
+                  "ssh -p 2222 host", "Authorization: richiesta per tutte le chiamate", "connect(token=token, retries=3)"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
+    @Test func headerRulesAreLinear() {
+        let n = Secrets.limit
+        for unit in ["x-a-", "X-API-Key: ", "X-API-Key:", "Cookie: a=", "Cookie:\n", "Authorization: Token ", "sshpass -p ", "docker login ", "token=", "token: a.b\n", "password: a.b.c"] {
+            let s = String(repeating: unit, count: n / unit.count)
+            let t = Date()
+            _ = Secrets.redact(s, pii: true)
+            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql
