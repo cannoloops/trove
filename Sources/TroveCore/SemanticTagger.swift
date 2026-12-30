@@ -18,9 +18,10 @@ public enum SemanticTagger {
     Translate the meaning of the text into English, then reply ONLY with 10 comma-separated lowercase English keywords \
     (topic, synonyms, professions, places, objects, category). Every keyword must be an English word, even if the text is Italian.
     """
-    /// Parole dell'istruzione italiana di prima, che il modello ripeteva come tag in quasi tre risposte su quattro. Non sono mai
-    /// tag: `clean` le toglie da quelli nuovi e `Store.cleanTags` da quelli già salvati.
-    static let promptWords: Set<String> = ["argomento", "sinonimi", "professioni", "luoghi", "oggetti", "categoria", "categoria del testo"]
+    /// Parole delle istruzioni che il modello ripete come tag: quelle italiane di prima in quasi tre risposte su quattro,
+    /// quelle inglesi sui testi cortissimi. Non sono mai tag: `clean` le toglie da quelli nuovi e `Store.cleanTags` da quelli già salvati.
+    static let promptWords: Set<String> = ["argomento", "sinonimi", "professioni", "luoghi", "oggetti", "categoria", "categoria del testo",
+                                           "topic", "synonyms", "professions", "places", "objects", "category"]
 
     static func clean(_ tags: [String]) -> [String] { tags.filter { !promptWords.contains($0) } }
 

@@ -66,6 +66,8 @@ import Testing
     @Test func promptWordsAreNotTags() throws {
         #expect(SemanticTagger.clean(["argomento", "sinonimi", "professioni", "luoghi", "oggetti", "categoria del testo", "latte", "pane"]) == ["latte", "pane"])
         #expect(SemanticTagger.clean(["categoria", "fattura"]) == ["fattura"])
+        // su testi cortissimi anche l'istruzione inglese viene ripetuta
+        #expect(SemanticTagger.clean(["topic", "synonyms", "professions", "places", "objects", "category", "link"]) == ["link"])
 
         let s = try Store(directory: tempDir())
         let dirty = try s.insert(textItem("comprare il latte")), echo = try s.insert(textItem("200×100")), fine = try s.insert(textItem("gita a Roma"))
