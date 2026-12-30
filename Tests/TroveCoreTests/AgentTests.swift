@@ -40,6 +40,14 @@ import Testing
         #expect(!Cleaner.needsCleaning(env))
     }
 
+    /// I ritorni a capo Windows non sono una prova di impaginazione da terminale.
+    @Test func crlfAloneDoesNotTriggerCleaning() {
+        let doc = "Prima riga di un testo copiato da un documento Windows senza punto\r\nseconda riga dello stesso testo che non va unita alla prima"
+        #expect(Cleaner.clean(doc) == doc)
+        #expect(!Cleaner.needsCleaning(doc))
+        #expect(Cleaner.clean("\u{1B}[1mbold\u{1B}[0m\r\nriga") == "bold\nriga")
+    }
+
     @Test func cleanTextIsUnchanged() {
         #expect(!Cleaner.needsCleaning("Ciao, a domani."))
         #expect(Cleaner.needsCleaning("\u{1B}[1mbold\u{1B}[0m"))

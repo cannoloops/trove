@@ -59,7 +59,7 @@ import Testing
     @Test func longInnerWhitespaceIsFast() {
         let gap = String(repeating: " ", count: 200_000)
         let t = Date()
-        #expect(Cleaner.clean("a" + gap + "b \t\r\n") == "a" + gap + "b")
+        #expect(Cleaner.clean("a" + gap + "b \t\r\n", fromTerminal: true) == "a" + gap + "b")
         #expect(Cleaner.clean("│ a" + gap + "b. " + gap + "│" + gap + "\n│ c │") == "a" + gap + "b.\nc")
         #expect(Date().timeIntervalSince(t) < 3)
     }

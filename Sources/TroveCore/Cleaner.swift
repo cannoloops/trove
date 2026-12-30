@@ -10,14 +10,15 @@ public enum Cleaner {
 
     /// `fromTerminal`: il testo è stato copiato da un'app terminale (vale come prova di impaginazione).
     public static func clean(_ raw: String, fromTerminal: Bool = false) -> String {
-        var s = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        let unix = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        var s = unix
         for p in ansiPatterns { s = s.replacingOccurrences(of: p, with: "", options: .regularExpression) }
         let original = s.components(separatedBy: "\n")
         let framed = original.contains { $0.range(of: #"^\s*[│┃║].*[│┃║]\s*$"#, options: .regularExpression) != nil }
             || original.contains { $0.contains(where: cornerChars.contains) && isBoxLine($0) }
         let marked = original.contains { $0.range(of: marker, options: .regularExpression) != nil }
         let padded = original.contains { $0.range(of: #"\S {3,}$"#, options: .regularExpression) != nil }
-        guard fromTerminal || s != raw || framed || marked || padded else { return raw }
+        guard fromTerminal || s != unix || framed || marked || padded else { return raw }
 
         var lines: [String] = []
         var hang = 0 // rientro delle righe di continuazione sotto un simbolo ⏺/⎿
