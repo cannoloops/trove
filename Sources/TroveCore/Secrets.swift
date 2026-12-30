@@ -70,20 +70,6 @@ public enum Secrets {
     /// Il valore non è codice: niente chiamate (`z.string().min(8)`), catene di identificatori (`process.env.SECRET!`),
     /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
     static let notCode = #"(?![^\s"'#]*[()\[\]])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
-    /// `"TOKEN=" + token`: la virgoletta prima del «valore» chiude una stringa aperta subito prima della chiave (`"API_KEY=", x`),
-    /// quindi ciò che segue è codice. Solo questo indizio locale: contare le virgolette sulla riga lasciava in chiaro
-    /// le password dopo un apostrofo qualsiasi. `"export TOKEN=" + t` resta un falso positivo.
-    /// Un apostrofo dopo una lettera è un'elisione (`l'API_KEY='…'`), non l'apertura di una stringa.
-    static func closesString(_ ns: NSString, value: NSRange) -> Bool {
-        var i = value.location - 2
-        guard i >= 0, case let q = ns.character(at: i + 1), q == 34 || q == 39 else { return false } // " '
-        func word(_ c: unichar) -> Bool { c == 95 || (48...57).contains(c) || (65...90).contains(c) || (97...122).contains(c) }
-        while i >= 0, [32, 9, 61, 58].contains(ns.character(at: i)) { i -= 1 } // spazi, `=`, `:`
-        let keyEnd = i
-        while i >= 0, keyEnd - i < 64, word(ns.character(at: i)) { i -= 1 }
-        guard i >= 0, i < keyEnd, ns.character(at: i) == q else { return false }
-        return q == 34 || i == 0 || !CharacterSet.letters.contains(UnicodeScalar(ns.character(at: i - 1)) ?? " ")
-    }
     static let envKeys = "PASSWORD|PASSWD|PASSPHRASE|SECRET_KEY|PRIVATE_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
     static let keys = "password|passwd|passphrase|secret_?key|private_?key|client_secret|secret|api_?key|access_?key|token"
 
@@ -138,7 +124,6 @@ public enum Secrets {
                 if kind == "OPENAI_KEY", !v.contains(where: \.isNumber) { continue } // es. .sk-loading-spinner-container
                 if kind == "PASSWORD", v.allSatisfy(\.isNumber) { continue } // TTL, porte; un token di sole cifre resta un token
                 if kind == "PASSWORD" || kind == "TOKEN", isPlaceholder(v) || isDelimited(ns, value: r) { continue }
-                if kind == "PASSWORD", closesString(ns, value: r) { continue }
                 if kind == "CF", !cf(v.uppercased()) { continue }
                 if kind == "PIVA", !piva(v) { continue }
                 taken.append((r, kind))

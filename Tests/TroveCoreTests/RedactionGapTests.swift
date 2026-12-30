@@ -180,12 +180,11 @@ import Testing
         #expect(Secrets.redact("DB_PASSWORD=myexample99").text == "DB_PASSWORD=<PASSWORD_1>")
     }
 
-    /// `"TOKEN=" + token`: la virgoletta subito dopo `=` chiude una stringa aperta prima della chiave, non apre un valore.
-    @Test func quoteAfterEqualsClosesAString() {
-        for s in [#"print("TOKEN=" + token + " ok")"#, #"line("OPENAI_API_KEY=", clean ? "a" : "b", hot: clean)"#,
-                  #"Text("\(Text(verbatim: "ANTHROPIC_API_KEY=").bold())\(Text(verbatim: p == 2 ? "a" : "b"))")"#,
-                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#] {
-            #expect(kinds(s) == [], "\(s)")
+    /// Una virgoletta subito dopo `=` apre sempre un valore, anche con virgolette annidate: nel dubbio si maschera.
+    /// (`"TOKEN=" + token` torna un falso positivo: accettato.)
+    @Test func quotedValuesAreAlwaysRedacted() {
+        for s in [#""DB_PASSWORD="Xk9;mP2 (qR7{w"""#, #""password: "S3cret!"""#, #""api_key: "your_real_k3y_9f8a"""#] {
+            #expect(kinds(s) == ["PASSWORD"], "\(s)")
         }
         #expect(Secrets.redact(#"export DB_PASSWORD="Xk9 mP2""#).text == #"export DB_PASSWORD="<PASSWORD_1>""#)
         #expect(Secrets.redact(#"{"API_KEY": "abc 12345"}"#).text == #"{"API_KEY": "<PASSWORD_1>"}"#)
