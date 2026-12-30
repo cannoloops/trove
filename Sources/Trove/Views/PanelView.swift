@@ -151,7 +151,7 @@ struct PanelView: View {
                     .simultaneousGesture(TapGesture().onEnded { model.selection = i })
                     .popover(isPresented: Binding(get: { model.previewing && i == model.selection },
                                                   set: { if !$0 { model.previewing = false } }), arrowEdge: popoverEdge) {
-                        PreviewView(item: model.store.get(item.id) ?? item, store: model.store)
+                        PreviewView(item: item, store: model.store)
                     }
                     .contextMenu {
                         Button("Incolla", systemImage: "doc.on.clipboard") { actions.paste(item, .normal) }

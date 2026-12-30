@@ -197,3 +197,6 @@
 "Nessun elemento di questo tipo" = "No items of this type";
 "Scegli «Tutto» per vedere l’intera cronologia." = "Choose “All” to see the whole history.";
 "Cerca" = "Search";
+"La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto." = "The history on this Mac is empty: the backup on Drive was not overwritten.";
+"Eliminato" = "Deleted";
+"⌘Z annulla" = "⌘Z to undo";

@@ -3,8 +3,13 @@ import TroveCore
 
 /// Anteprima grande (spazio), con testo OCR e tag semantici quando presenti.
 struct PreviewView: View {
-    let item: ClipItem
+    /// Versione leggera dell'elenco: mostrata subito, poi sostituita da quella completa (RTF, HTML) letta fuori dal main thread.
+    let light: ClipItem
     let store: Store
+    @State private var full: ClipItem?
+    private var item: ClipItem { full ?? light }
+
+    init(item: ClipItem, store: Store) { light = item; self.store = store }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,5 +40,9 @@ struct PreviewView: View {
         }
         .padding(16)
         .frame(width: 640, height: 460)
+        .task(id: [String(light.id), light.ocr ?? "", light.title ?? "", light.tags ?? ""]) { // anche quando arrivano OCR, titolo o tag
+            let store = store, id = light.id
+            full = await Task.detached(priority: .userInitiated) { store.get(id) }.value
+        }
     }
 }
