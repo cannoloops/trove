@@ -32,18 +32,19 @@ public enum Backup {
     }
 
     @discardableResult
-    public static func runToDrive(store: Store, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> URL {
+    public static func runToDrive(store: Store, home: URL = FileManager.default.homeDirectoryForCurrentUser, force: Bool = false) throws -> URL {
         guard let dest = driveFolder(home: home) else { throw BackupError.driveNotFound }
-        try run(store: store, to: dest)
+        try run(store: store, to: dest, force: force)
         return dest
     }
 
     /// DB copiato in modo atomico + blob mancanti copiati (incrementale).
-    public static func run(store: Store, to dest: URL) throws {
+    /// `force`: sovrascrive anche un backup pieno con un archivio vuoto. Solo dopo «Cancella tutto», quando svuotarlo è ciò che si vuole.
+    public static func run(store: Store, to dest: URL, force: Bool = false) throws {
         let fm = FileManager.default
         let final = dest.appendingPathComponent("trove.sqlite")
         // archivio locale vuoto (Mac nuovo, prima del ripristino) e backup pieno: sovrascriverlo cancellerebbe l'unica copia
-        if store.count() == 0, (Store.itemCount(at: final) ?? 0) > 0 { throw BackupError.wouldEraseBackup }
+        if !force, store.count() == 0, (Store.itemCount(at: final) ?? 0) > 0 { throw BackupError.wouldEraseBackup }
         let blobs = dest.appendingPathComponent("blobs")
         try fm.createDirectory(at: blobs, withIntermediateDirectories: true)
         // il file temporaneo sta fuori dalla cartella sincronizzata, così Drive non lo carica a metà

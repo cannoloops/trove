@@ -77,6 +77,21 @@ import Testing
         try Backup.run(store: fresh, to: empty)
     }
 
+    /// «Cancella tutto» deve svuotare anche il backup: con `force` la protezione dell'archivio vuoto non scatta.
+    @Test func forcedBackupOfEmptyStoreErasesBackup() throws {
+        let dest = tempDir()
+        let s = try Store(directory: tempDir())
+        try Data([9]).write(to: s.blobsDir.appendingPathComponent("a.png"))
+        try s.insert(textItem("segreto da dimenticare"))
+        try Backup.run(store: s, to: dest)
+        s.deleteAll()
+        #expect(throws: BackupError.wouldEraseBackup) { try Backup.run(store: s, to: dest) }
+        try Backup.run(store: s, to: dest, force: true)
+        #expect(Store.itemCount(at: dest.appendingPathComponent("trove.sqlite")) == 0)
+        #expect(!FileManager.default.fileExists(atPath: dest.appendingPathComponent("blobs/a.png").path))
+        try Backup.run(store: s, to: dest) // backup vuoto su archivio vuoto: quello automatico riprende senza errori
+    }
+
     /// Dopo il ripristino restano solo i blob che la cronologia ripristinata usa.
     @Test func restoreRemovesOrphanBlobs() throws {
         let dataDir = tempDir(), dest = tempDir()
