@@ -28,6 +28,16 @@ import Testing
         #expect(Backup.driveFolder(home: home)?.standardizedFileURL == mine.appendingPathComponent("Trove").standardizedFileURL)
     }
 
+    /// Se la cartella locale dei blob non si legge, dal backup non si cancella nulla.
+    @Test func pruneKeepsBackupWhenLocalBlobsAreUnreadable() throws {
+        let blobs = tempDir()
+        try Data([1]).write(to: blobs.appendingPathComponent("a.png"))
+        Backup.pruneBlobs(at: blobs, keeping: tempDir().appendingPathComponent("non-esiste"))
+        #expect(FileManager.default.fileExists(atPath: blobs.appendingPathComponent("a.png").path))
+        Backup.pruneBlobs(at: blobs, keeping: tempDir()) // cartella locale leggibile e vuota: il blob non serve più
+        #expect(!FileManager.default.fileExists(atPath: blobs.appendingPathComponent("a.png").path))
+    }
+
     @Test func backupRoundTrip() throws {
         let dataDir = tempDir(), dest = tempDir()
         let s = try Store(directory: dataDir)

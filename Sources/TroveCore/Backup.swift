@@ -58,7 +58,9 @@ public enum Backup {
     /// Le immagini cancellate in locale spariscono anche dal backup, altrimenti un ripristino le riporterebbe.
     static func pruneBlobs(at dst: URL, keeping src: URL) {
         let fm = FileManager.default
-        let live = Set((try? fm.contentsOfDirectory(atPath: src.path)) ?? [])
+        // cartella locale illeggibile: non si sa cosa è vivo, quindi dal backup non si toglie nulla
+        guard let local = try? fm.contentsOfDirectory(atPath: src.path) else { return }
+        let live = Set(local)
         for f in (try? fm.contentsOfDirectory(atPath: dst.path)) ?? [] where !live.contains(f) {
             try? fm.removeItem(at: dst.appendingPathComponent(f))
         }
