@@ -74,10 +74,11 @@ Press **⇧⌘V** (configurable in Settings) to open the panel over the current 
 | ↩ | Paste into the app you were using |
 | ⇧↩ | Paste as plain text |
 | ⌥↩ | Paste cleaned up and without secrets ([details](docs/guide.md#smart-paste)) |
-| ⌘1 … ⌘9 | Paste result 1–9 (add ⇧ for plain text) |
+| ⌘1 … ⌘9 | Paste result 1–9, number row or keypad (add ⇧ for plain text) |
 | Space | Preview (when the search field is empty) |
 | ⌘C | Copy without pasting |
 | ⌘⌫ | Delete the selected item |
+| ⌘Z | Undo the delete while the “Deleted” notice is showing (5 seconds, panel open) |
 | ⌘, | Settings |
 | Esc | Close the preview, then clear the search, then hide the panel (one step per press) |
 
