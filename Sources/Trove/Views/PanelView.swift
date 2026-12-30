@@ -12,7 +12,7 @@ struct PanelView: View {
     let actions: PanelActions
     @FocusState private var searchFocused: Bool
     @Namespace private var filterNS
-    @AppStorage("panelEdge") private var edge = PanelEdge.left
+    @AppStorage("panelEdge") private var edge = PanelEdge.right // lo stesso predefinito di PanelEdge.current
 
     private let filters: [(String, ClipKind?)] = [
         (String(localized: "Tutto"), nil), (String(localized: "Testo"), .text), (String(localized: "Formattato"), .richText), (String(localized: "Link"), .link),
