@@ -6,7 +6,7 @@ Every copy (⌘C) from any app: text, rich text, links, images, files and colors
 
 Never saved: content that password managers and similar apps mark as concealed or transient ([nspasteboard.org](https://nspasteboard.org) types, 1Password), and copies made inside Trove itself.
 
-History is kept until you delete it: one item with ⌘⌫ in the panel (⌘Z undoes it for 5 seconds, until you close the panel or delete something else), or everything from **Settings › History › Delete All History…**.
+History is kept until you delete it: one item with ⌘⌫ in the panel (⌘Z undoes it for 5 seconds, until you close the panel or delete something else), or everything from **Settings › History › Delete All History…**. With automatic backup on, that also empties the Google Drive backup; with it off, the backup is left as it is.
 
 ## Pasting
 
