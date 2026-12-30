@@ -45,14 +45,17 @@ public enum Enricher {
     }
 
     /// Aprire un link copiato rivela l'IP al sito e può consumare link monouso: solo su richiesta dell'utente,
-    /// e mai per URL con credenziali o query (token, firme, reset password), con un token nel percorso
+    /// e mai per URL con credenziali, query o frammento (token, firme, reset password), con un token nel percorso
     /// o verso la rete locale (router, NAS, servizi su localhost).
     static func titleURL(for text: String, enabled: Bool, resolve: (String) -> [[UInt8]] = Enricher.resolve) -> URL? {
         guard enabled, let u = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               ["http", "https"].contains(u.scheme?.lowercased() ?? ""), let host = u.host?.lowercased(),
-              u.user == nil, u.password == nil, u.query == nil, !isLocal(host, resolve: resolve) else { return nil }
-        // es. /reset/8f3a9c1e2b7d4a6f0c11 o un JWT: 20+ lettere e cifre di fila
-        if u.path.range(of: #"(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}"#, options: .regularExpression) != nil { return nil }
+              u.user == nil, u.password == nil, u.query == nil, u.fragment == nil, !isLocal(host, resolve: resolve) else { return nil }
+        // Token nel percorso, nel dubbio non si apre: un UUID, 16+ lettere e cifre di fila con almeno una cifra
+        // (/reset/8f3a9c1e2b7d4a6f, un JWT), oppure 16+ anche con «-» e «_» se ci sono una cifra e una maiuscola (base64url).
+        // Un titolo in minuscolo con i trattini (/blog/my-2024-post-title) resta un titolo.
+        let token = #"(?i:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-)|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{16,}|(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{16,}"#
+        if u.path.range(of: token, options: .regularExpression) != nil { return nil }
         return u
     }
 

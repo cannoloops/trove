@@ -35,6 +35,12 @@ func testDNS(_ host: String) -> [[UInt8]] {
     @Test func skipsTokensInPath() {
         #expect(!fetches("https://example.com/reset/8f3a9c1e2b7d4a6f0c11"))
         #expect(!fetches("https://app.example.com/magic/eyJhbGciOiJIUzI1NiJ9abc"))
+        // UUID, base64url con «-» e «_», sole cifre, 19 caratteri, token nel frammento (lo leggono gli script della pagina)
+        for u in ["https://example.com/reset/550e8400-e29b-41d4-a716-446655440000", "https://example.com/invite/aB3_dE5-gH7_jK9-mN1_pQ3",
+                  "https://example.com/unsubscribe/12345678901234567890", "https://example.com/v/aB3dE5gH7jK9mN1pQ3s",
+                  "https://example.com/#access_token=abc123def456ghi789", "https://example.com/pagina#sezione"] {
+            #expect(!fetches(u), "\(u)")
+        }
     }
 
     @Test func stillFetchesOrdinaryPages() {
