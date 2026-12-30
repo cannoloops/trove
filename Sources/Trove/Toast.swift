@@ -6,9 +6,9 @@ import SwiftUI
 enum Toast {
     private static var panel: NSPanel?
 
-    static func view(_ title: String, detail: String) -> some View {
+    static func view(_ title: String, detail: String, icon: String = "info.circle") -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Label(title, systemImage: "lock.fill").font(Theme.ui(13, .semibold)).foregroundStyle(Color.trove)
+            Label(title, systemImage: icon).font(Theme.ui(13, .semibold)).foregroundStyle(Color.trove)
             Text(detail).font(Theme.ui(11)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
@@ -16,9 +16,10 @@ enum Toast {
         .padding(12) // spazio per l'ombra del vetro
     }
 
-    static func show(_ title: String, detail: String) {
+    /// `icon`: il lucchetto solo per gli avvisi sui segreti.
+    static func show(_ title: String, detail: String, icon: String = "info.circle") {
         panel?.orderOut(nil)
-        let host = NSHostingView(rootView: view(title, detail: detail))
+        let host = NSHostingView(rootView: view(title, detail: detail, icon: icon))
         let size = host.fittingSize
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         p.level = .statusBar

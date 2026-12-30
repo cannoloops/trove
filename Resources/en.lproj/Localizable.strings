@@ -188,3 +188,9 @@
 /* Testo troppo lungo per la redazione */
 "Testo molto lungo: controllato solo il primo milione di caratteri" = "Very long text: only the first million characters were checked";
 "Eventuali segreti oltre quel punto non sono stati nascosti." = "Secrets past that point were not hidden.";
+
+"Copiato: premi ⌘V" = "Copied: press ⌘V";
+"Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità." = "To paste directly, allow Trove in System Settings › Privacy & Security › Accessibility.";
+"Immagine non più disponibile" = "Image no longer available";
+"Il file non è più nella cronologia di Trove." = "Its file is no longer in Trove’s history.";
+"Backup non riuscito" = "Backup failed";

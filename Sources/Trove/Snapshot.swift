@@ -47,8 +47,10 @@ enum Snapshot {
                 save(PreviewView(item: it, store: store), NSSize(width: 640, height: 460), "preview")
             }
             save(SettingsView(s: settings, app: model), NSSize(width: 560, height: 1040), "settings")
-            let toast = Toast.view(String(localized: "1 segreto oscurato con un segnaposto"), detail: String(localized: "⌥↩ incolla sempre la versione senza segreti."))
+            let toast = Toast.view(String(localized: "1 segreto oscurato con un segnaposto"), detail: String(localized: "⌥↩ incolla sempre la versione senza segreti."), icon: "lock.fill")
             save(toast, NSSize(width: 420, height: 90), "toast")
+            let copied = Toast.view(String(localized: "Copiato: premi ⌘V"), detail: String(localized: "Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità."))
+            save(copied, NSSize(width: 680, height: 90), "toast-copied")
             for p in 0..<6 { save(TutorialView(combo: "⇧⌘V", page: p) {}, NSSize(width: 680, height: 500), "tutorial-\(p)") }
             for p in 1..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, frozen: true), NSSize(width: 680, height: 500), "scene-\(p)") }
             setEdge(.left)

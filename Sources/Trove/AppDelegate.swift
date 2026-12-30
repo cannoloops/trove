@@ -91,23 +91,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if item.kind == .image, mode == .plain, (item.ocr ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Toast.show(String(localized: "Nessun testo riconosciuto nell’immagine"), detail: String(localized: "↩ incolla l’immagine.")); return
         }
-        let (hidden, partial) = Paster.write(item, mode: mode, target: target, store: store)
+        guard let (hidden, partial) = Paster.write(item, mode: mode, target: target, store: store) else { return imageMissing() }
         monitor.skipCurrent()
         touch(item.id)
         panel.hide()
+        // senza Accessibilità il ⌘V non può partire: l'elemento resta negli appunti e lo si dice
+        guard Paster.isTrusted else {
+            Paster.promptForAccessibility()
+            Toast.show(String(localized: "Copiato: premi ⌘V"),
+                       detail: String(localized: "Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità."))
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Paster.sendPaste() }
         if partial {
             Toast.show(String(localized: "Testo molto lungo: controllato solo il primo milione di caratteri"),
-                       detail: String(localized: "Eventuali segreti oltre quel punto non sono stati nascosti."))
+                       detail: String(localized: "Eventuali segreti oltre quel punto non sono stati nascosti."), icon: "lock.fill")
         } else if hidden > 0 {
             Toast.show(hidden == 1 ? String(localized: "1 segreto oscurato con un segnaposto") : String(localized: "\(hidden) segreti oscurati con segnaposto"),
                        detail: mode == .agent ? String(localized: "⌥↩ incolla sempre la versione senza segreti.")
-                                              : String(localized: "Per incollare l’originale, disattiva l’opzione in Impostazioni › AI e agenti."))
+                                              : String(localized: "Per incollare l’originale, disattiva l’opzione in Impostazioni › AI e agenti."), icon: "lock.fill")
         }
     }
 
+    private func imageMissing() {
+        Toast.show(String(localized: "Immagine non più disponibile"), detail: String(localized: "Il file non è più nella cronologia di Trove."))
+    }
+
     private func copy(_ item: ClipItem) {
-        Paster.write(store.get(item.id) ?? item, mode: .normal, target: nil, store: store)
+        guard Paster.write(store.get(item.id) ?? item, mode: .normal, target: nil, store: store) != nil else { return imageMissing() }
         monitor.skipCurrent()
         touch(item.id)
         panel.hide()
@@ -157,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .failure(let error):
                 settings.backupStatus = error as? BackupError == .driveNotFound
                     ? String(localized: "Google Drive per desktop non trovato.") : String(localized: "Backup non riuscito: \(error.localizedDescription)")
-                if manual { NSSound.beep() }
+                if manual { Toast.show(String(localized: "Backup non riuscito"), detail: settings.backupStatus ?? "") }
             }
         }
     }

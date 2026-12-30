@@ -21,13 +21,17 @@ enum Paster {
 
     /// `target`: bundle id dell'app che riceverà l'incolla (nil = sconosciuta, es. ⌘C).
     /// Ritorna quanti segreti sono stati nascosti automaticamente (per avvisare l'utente) e se il testo
-    /// superava `Secrets.limit`, quindi è stato analizzato solo in parte.
+    /// superava `Secrets.limit`, quindi è stato analizzato solo in parte. nil = niente da scrivere (manca il file
+    /// dell'immagine): gli appunti restano come sono.
     @discardableResult
-    static func write(_ item: ClipItem, mode: PasteMode, target: String?, store: Store) -> (hidden: Int, partial: Bool) {
+    static func write(_ item: ClipItem, mode: PasteMode, target: String?, store: Store) -> (hidden: Int, partial: Bool)? {
         // ⇧↩ su un'immagine: solo il testo riconosciuto (OCR), con le stesse regole del testo
         if item.kind == .image, mode == .plain {
             var t = item; t.kind = .text; t.text = item.ocr ?? ""
             return write(t, mode: mode, target: target, store: store)
+        }
+        if item.kind == .image {
+            guard let blob = item.blobPath.flatMap(store.blobURL), FileManager.default.fileExists(atPath: blob.path) else { return nil }
         }
         let pb = NSPasteboard.general
         pb.clearContents()
