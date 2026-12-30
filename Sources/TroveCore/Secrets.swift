@@ -95,11 +95,16 @@ public enum Secrets {
             || v.range(of: #"^(?:\$[{(]?\w+[})]?|(?i:your[_\-][a-z_\-]+)|[xX]+|([^\p{L}\p{N}])\1*)$"#, options: .regularExpression) != nil
     }
 
-    /// `<your-key>`, `[REDACTED]`, un comando tra backtick: il valore si apre con il delimitatore e questo si chiude sulla stessa riga.
+    /// `<your-key>` e `[REDACTED]`: il valore si apre e si chiude con il delimitatore (la chiusura può restare subito fuori dal valore).
+    /// Un comando tra backtick ha spazi: basta che il backtick si richiuda sulla stessa riga.
     static func isDelimited(_ ns: NSString, value r: NSRange) -> Bool {
-        guard let close = [60: ">", 91: "]", 96: "`"][Int(ns.character(at: r.location))] else { return false }
-        let rest = ns.substring(with: NSRange(location: r.location + 1, length: min(200, ns.length - r.location - 1)))
-        return rest.prefix { $0 != "\n" }.contains(close)
+        let open = ns.character(at: r.location), end = NSMaxRange(r)
+        if open == 96 { // `
+            return ns.substring(with: NSRange(location: r.location + 1, length: min(200, ns.length - r.location - 1))).prefix { $0 != "\n" }.contains("`")
+        }
+        guard open == 60 || open == 91 else { return false } // < [
+        let close: unichar = open == 60 ? 62 : 93
+        return ns.character(at: end - 1) == close || (end < ns.length && ns.character(at: end) == close)
     }
 
     /// Dati personali italiani (regole e checksum dalla rete regex di rizzo-pii), solo con `pii: true`.

@@ -123,7 +123,9 @@ public final class Store: @unchecked Sendable {
                 sqlite3_step(up); sqlite3_finalize(up)
                 reindex(id)
             }
-            try? exec("INSERT INTO fts(fts) VALUES('rebuild'); INSERT INTO fts(fts, rank) VALUES('secure-delete', 1); COMMIT;")
+            do {
+                try exec("INSERT INTO fts(fts) VALUES('rebuild')"); try exec("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1)"); try exec("COMMIT")
+            } catch { try? exec("ROLLBACK"); return 0 } // es. disco pieno: tutto come prima, cancellazione sicura compresa
             return dirty.count
         }
     }

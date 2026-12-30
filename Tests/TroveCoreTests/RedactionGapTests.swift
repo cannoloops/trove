@@ -233,7 +233,8 @@ import Testing
     @Test func placeholdersMustBeTheWholeValue() {
         for s in ["password='my-example-pw1'", "SECRET=prod_example_9f8a7b6c", "API_KEY=your-9f8a7b6c5d4e3f2a", "PASSWORD=example-Pa55w0rd",
                   #"api_key: "your_real_k3y_9f8a""#, "PASSWORD=...hidden123real", #"password: "...S3cret!""#, "PASSWORD=`tick-pw-12345",
-                  "PASSWORD=!@#$%^&*", #"password: "*&^%$#@!""#, "PASSWORD=<3mylove99", "PASSWORD=[abc123"] {
+                  "PASSWORD=!@#$%^&*", #"password: "*&^%$#@!""#, "PASSWORD=<3mylove99", "PASSWORD=[abc123",
+                  "PASSWORD=<3mylove99 > log", "PASSWORD=[abc123 (vedi [2])"] {
             #expect(kinds(s) == ["PASSWORD"], "\(s)")
         }
         for s in ["Authorization: Bearer your-9f8a7b6c5d4e3f2a1b0c", "Authorization: Bearer abc-example-9f8a7b6c5d4e3f"] {
