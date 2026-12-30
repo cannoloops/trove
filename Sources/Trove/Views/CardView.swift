@@ -98,6 +98,13 @@ enum Flags {
     }
 }
 
+extension Flags {
+    /// Link con segreti: in query e frammento può essercene un altro che `Secrets` non riconosce (`?session=…`, una firma), quindi non si mostrano.
+    static func withoutQuery(_ link: String) -> String {
+        String(link.trimmingCharacters(in: .whitespacesAndNewlines).prefix { $0 != "?" && $0 != "#" })
+    }
+}
+
 struct KeyCap: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -170,7 +177,7 @@ struct ItemBody: View {
             Text(item.title ?? host).font(Theme.prose(compact ? 15 : 20, .semibold)).foregroundStyle(.primary)
                 .lineLimit(compact ? 4 : nil).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            Text(masked ? shown : url?.path.isEmpty == false ? url!.path : item.text).font(Theme.mono(10))
+            Text(masked ? Flags.withoutQuery(shown) : url?.path.isEmpty == false ? url!.path : item.text).font(Theme.mono(10))
                 .foregroundStyle(.secondary).lineLimit(compact ? 2 : nil).truncationMode(.middle)
         }
         .padding(12)
