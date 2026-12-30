@@ -54,12 +54,8 @@ import Testing
 
     /// Le regole nuove restano lineari: nessun input grande quanto il limite deve bloccare la redazione.
     @Test func assignmentRulesAreLinear() {
-        let n = Secrets.limit
         for unit in ["TOKEN=)", "password=", "password=a", "a.b-", "PASSWORD=\"", "curl -u ", "db_password: ", "x:y@", "password:\n", "API_KEY = '"] {
-            let s = String(repeating: unit, count: n / unit.count)
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
     }
 
@@ -121,13 +117,52 @@ import Testing
     }
 
     @Test func headerRulesAreLinear() {
-        let n = Secrets.limit
         for unit in ["x-a-", "X-API-Key: ", "X-API-Key:", "Cookie: a=", "Cookie:\n", "Authorization: Token ", "sshpass -p ", "docker login ", "token=", "token: a.b\n", "password: a.b.c"] {
-            let s = String(repeating: unit, count: n / unit.count)
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
+    }
+
+    @Test func iniNetrcAndMoreKeyNames() {
+        for (s, want) in [
+            ("password = hunter22", "password = <PASSWORD_1>"),
+            ("[client]\nuser = root\npassword = s3cretpw\nport = 3306", "[client]\nuser = root\npassword = <PASSWORD_1>\nport = 3306"),
+            ("machine api.x.io login me password s3cretpw", "machine api.x.io login me password <PASSWORD_1>"),
+            ("machine api.x.io\n  login me\n  password s3cretpw", "machine api.x.io\n  login me\n  password <PASSWORD_1>"),
+            ("default login anon password s3cretpw", "default login anon password <PASSWORD_1>"),
+            (#"curl -H "Api-Key: 9f8e7d6c5b4a39281716" https://x.io"#, #"curl -H "Api-Key: <TOKEN_1>" https://x.io"#),
+            ("passphrase: correct-horse-9", "passphrase: <PASSWORD_1>"),
+            ("SSH_PASSPHRASE=correct-horse", "SSH_PASSPHRASE=<PASSWORD_1>"),
+            ("private_key: MIIEvQIBADANBgkqhkiG9w0BAQEFAAS", "private_key: <PASSWORD_1>"),
+        ] {
+            #expect(Secrets.redact(s).text == want)
+        }
+    }
+
+    @Test func iniRuleSparesCodeAndProse() {
+        for s in ["password = getpass.getpass()", "self.password = password", "password = args.password", #"password = os.environ["DB_PASS"]"#,
+                  "password = None", "token = tokens[0]", "secret = 42", "const password = hunter22", "password = a + b2", "password = hunter22;",
+                  "login e password dimenticati", "inserisci login utente password segreta", "the machine needs a login and a password reset",
+                  "passphrase = richiesta", "Api-Key: vedi sotto", "private key: conservala bene"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
+    @Test func iniAndNetrcRulesAreLinear() {
+        for unit in ["password = ", "password = a.b\n", "machine ", "machine a login ", "machine\n", "default login a password ", "Api-Key: ", "api-", "passphrase=", "private_key = "] {
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
+        }
+    }
+
+    /// Una chiave privata copiata a metà (senza la riga END) è comunque una chiave privata.
+    @Test func partialPrivateKeyIsRedacted() {
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu"
+        #expect(Secrets.redact("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n(troncato)").text == "<PRIVATE_KEY_1>\n(troncato)")
+        #expect(Secrets.redact("chiave:\n-----BEGIN OPENSSH PRIVATE KEY-----\n\(body)").text == "chiave:\n<PRIVATE_KEY_1>")
+        // intera: un solo segnaposto, come prima
+        #expect(Secrets.redact("-----BEGIN PRIVATE KEY-----\n\(body)\n-----END PRIVATE KEY-----\nfine").text == "<PRIVATE_KEY_1>\nfine")
+        #expect(kinds("la riga -----BEGIN PRIVATE KEY----- apre il file") == [])
+        #expect(growsLinearly { _ = Secrets.redact(String(repeating: "-----BEGIN PRIVATE KEY-----\n", count: $0 / 28)) })
+        #expect(growsLinearly { _ = Secrets.redact("-----BEGIN PRIVATE KEY-----\n" + String(repeating: "A\n", count: $0 / 2)) })
     }
 
     @Test func proseAndCommandsStayUntouched() {
@@ -138,23 +173,17 @@ import Testing
         #expect(kinds("scrivimi a mario.rossi@example.com", pii: true) == ["EMAIL"])
     }
 
-    /// Le regex devono restare lineari: input patologici grandi quanto il limite in pochi secondi (prima: minuti).
+    /// Le regex devono restare lineari: il tempo su input patologici cresce come la lunghezza (prima: minuti).
     @Test func pathologicalInputIsFast() {
-        for s in [String(repeating: "a", count: Secrets.limit), String(repeating: "a.", count: Secrets.limit / 2),
-                  String(repeating: "1", count: Secrets.limit), String(repeating: "A_", count: Secrets.limit / 2),
-                  String(repeating: "a@", count: Secrets.limit / 2)] {
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(s.prefix(4))… troppo lento")
+        for unit in ["a", "a.", "1", "A_", "a@"] {
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit) non lineare")
         }
     }
 
     /// Una fila di ritorni a capo non deve costare O(n²) (regola YAML con `^\s*` multilinea).
     @Test func newlineRunsAreFast() {
-        for s in ["Hello" + String(repeating: "\n", count: Secrets.limit), "Hello" + String(repeating: "\r\n", count: Secrets.limit / 2)] {
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3)
+        for unit in ["\n", "\r\n"] {
+            #expect(growsLinearly { _ = Secrets.redact("Hello" + String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
         #expect(Secrets.redact("a:\n  password: hunter22  \nb").text == "a:\n  password: <PASSWORD_1>  \nb")
     }
