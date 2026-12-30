@@ -98,6 +98,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func hide() {
         guard panel.isVisible else { return }
+        model.commitDelete() // a pannello chiuso ⌘Z non arriva più
         model.previewing = false
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -144,6 +145,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         if f.contains(.command), let c = e.charactersIgnoringModifiers {
             if c == "c", let it = model.selected, !(panel.firstResponder is NSTextView && hasTextSelection) { onCopy(it); return true }
             if c == "," { onSettings(); return true }
+            if c == "z", !f.contains(.shift), model.undoDelete() { return true } // senza eliminazioni in sospeso resta l'annulla del campo di ricerca
         }
         return false
     }

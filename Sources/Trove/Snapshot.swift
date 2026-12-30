@@ -51,6 +51,7 @@ enum Snapshot {
             save(toast, NSSize(width: 420, height: 90), "toast")
             let copied = Toast.view(String(localized: "Copiato: premi ⌘V"), detail: String(localized: "Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità."))
             save(copied, NSSize(width: 680, height: 90), "toast-copied")
+            save(Toast.view(String(localized: "Eliminato"), detail: String(localized: "⌘Z annulla"), icon: "trash"), NSSize(width: 420, height: 90), "toast-deleted")
             for p in 0..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, fixedTrust: true), NSSize(width: 680, height: 500), "tutorial-\(p)") }
             for p in 1..<6 { save(TutorialView(combo: "⇧⌘V", page: p, onDone: {}, frozen: true, fixedTrust: true), NSSize(width: 680, height: 500), "scene-\(p)") }
             setEdge(.left)

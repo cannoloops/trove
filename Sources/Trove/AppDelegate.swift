@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         model = AppModel(store: store)
+        model.onPendingDelete = {
+            Toast.show(String(localized: "Eliminato"), detail: String(localized: "⌘Z annulla"), icon: "trash", duration: AppModel.undoWindow)
+        }
         monitor = ClipboardMonitor(store: store) { [weak self] id, isNew in
             guard let self else { return }
             model.reload()
@@ -51,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onRestore = { [weak self] in self?.restore() }
         settings.onTutorial = { [weak self] in self?.showTutorial() }
         settings.onClear = { [weak self] in
+            self?.model.commitDelete(wait: true)
             self?.store.deleteAll(); self?.model.reload()
             try? FileManager.default.removeItem(at: Paster.cacheDir)
         }
@@ -81,6 +85,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         AgentPaste.prune(cacheDir: Paster.cacheDir)
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.backupIfDue() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model?.commitDelete(wait: true) // un elemento eliminato non deve sopravvivere all'uscita
     }
 
     // MARK: azioni
@@ -180,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restore() {
         guard let src = Backup.driveFolder() else { return }
+        model.commitDelete(wait: true)
         store.close()
         do {
             try Backup.restore(from: src, dataDir: Self.dataDir)

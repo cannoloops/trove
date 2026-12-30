@@ -23,6 +23,11 @@ final class AppModel: ObservableObject {
     /// Sinonimi chiesti con «per significato»: restano finché non cambia la query.
     private var expansions: [String] = []
     private var reloadPending = false
+    /// Eliminazione annullabile: l'elemento è già fuori dall'elenco ma resta nell'archivio finché la finestra non scade.
+    private var pendingDelete: (item: ClipItem, index: Int, timer: DispatchWorkItem)?
+    static let undoWindow: TimeInterval = 5
+    /// Chiamato quando un'eliminazione diventa annullabile (per l'avviso «⌘Z annulla»).
+    var onPendingDelete: () -> Void = {}
 
     init(store: Store) {
         self.store = store
@@ -40,7 +45,9 @@ final class AppModel: ObservableObject {
             reloadPending = false
             let store = store
             Task {
-                let all = await Task.detached(priority: .userInitiated) { store.all() }.value
+                var all = await Task.detached(priority: .userInitiated) { store.all() }.value
+                // dopo la lettura, non prima: nel frattempo l'eliminazione può essere stata annullata
+                if let hidden = self.pendingDelete?.item.id { all.removeAll { $0.id == hidden } }
                 self.corpus = all
                 self.totalCount = all.count
                 self.runSearch()
@@ -85,6 +92,7 @@ final class AppModel: ObservableObject {
     /// Aggiorna un solo elemento nel corpus (dopo l'arricchimento) senza rileggere tutto il DB.
     func refresh(_ id: Int64) {
         let store = store
+        guard id != pendingDelete?.item.id else { return }
         Task {
             guard var it = await Task.detached(priority: .utility, operation: { store.get(id) }).value else { return }
             it.rtf = nil; it.html = nil // il corpus resta leggero
@@ -94,14 +102,41 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Toglie l'elemento dall'elenco; dall'archivio sparisce quando scade `undoWindow`, si elimina un altro elemento,
+    /// si chiude il pannello o si esce dall'app. Fino ad allora `undoDelete()` lo rimette al suo posto.
     func delete(_ item: ClipItem) {
-        let store = store
-        Task.detached(priority: .userInitiated) { store.delete(item.id) }
-        if let url = item.blobPath.flatMap({ AgentPaste.cachedImage($0, cacheDir: Paster.cacheDir) }) { try? FileManager.default.removeItem(at: url) }
+        commitDelete()
+        let index = corpus.firstIndex { $0.id == item.id } ?? 0
         corpus.removeAll { $0.id == item.id }
         results.removeAll { $0.id == item.id }
         totalCount = corpus.count
         selection = min(selection, max(0, results.count - 1))
+        let timer = DispatchWorkItem { [weak self] in self?.commitDelete() }
+        pendingDelete = (item, index, timer)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoWindow, execute: timer)
+        onPendingDelete()
+    }
+
+    /// true se c'era un'eliminazione da annullare.
+    @discardableResult
+    func undoDelete() -> Bool {
+        guard let p = pendingDelete else { return false }
+        p.timer.cancel()
+        pendingDelete = nil
+        corpus.insert(p.item, at: min(p.index, corpus.count))
+        totalCount = corpus.count
+        runSearch()
+        return true
+    }
+
+    /// Rende definitiva l'eliminazione in sospeso. `wait`: all'uscita dall'app, quando un task in background non farebbe in tempo.
+    func commitDelete(wait: Bool = false) {
+        guard let p = pendingDelete else { return }
+        p.timer.cancel()
+        pendingDelete = nil
+        let store = store, id = p.item.id
+        if wait { store.delete(id) } else { Task.detached(priority: .userInitiated) { store.delete(id) } }
+        if let url = p.item.blobPath.flatMap({ AgentPaste.cachedImage($0, cacheDir: Paster.cacheDir) }) { try? FileManager.default.removeItem(at: url) }
     }
 
     /// Solo su richiesta: chiede al modello on-device sinonimi it/en e rilancia la ricerca, così i risultati non cambiano da soli.

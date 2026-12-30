@@ -17,7 +17,7 @@ enum Toast {
     }
 
     /// `icon`: il lucchetto solo per gli avvisi sui segreti.
-    static func show(_ title: String, detail: String, icon: String = "info.circle") {
+    static func show(_ title: String, detail: String, icon: String = "info.circle", duration: TimeInterval = 3) {
         panel?.orderOut(nil)
         let host = NSHostingView(rootView: view(title, detail: detail, icon: icon))
         let size = host.fittingSize
@@ -33,6 +33,6 @@ enum Toast {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "\(title). \(detail)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         panel = p
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if panel === p { p.orderOut(nil); panel = nil } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { if panel === p { p.orderOut(nil); panel = nil } }
     }
 }
