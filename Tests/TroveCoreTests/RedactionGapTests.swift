@@ -259,6 +259,8 @@ import Testing
         #expect(Secrets.redact("password: ```hunter22```").text == "password: ```<PASSWORD_1>```")
         #expect(Secrets.redact("password: 'hun`ter22'").text == "password: '<PASSWORD_1>'")
         #expect(kinds("password: '`tick-pw-12345'") == ["PASSWORD"])
+        // tra virgolette il backtick è un carattere qualunque del valore
+        #expect(Secrets.redact("api_key: '`k3y`9f8a7b6c'").text == "api_key: '<PASSWORD_1>'")
         for s in ["DB_PASSWORD=`cat /run/secret`", "PASSWORD=`cat pw.txt`", "API_KEY=`changeme`", "le variabili `…_PASSWORD=`/`…_TOKEN=`/`…_API_KEY=`"] { #expect(kinds(s) == [], "\(s)") }
     }
 

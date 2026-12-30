@@ -124,7 +124,9 @@ public enum Secrets {
             for m in re.matches(in: s, range: scan) {
                 var r = m.range(at: group)
                 guard r.location != NSNotFound, !covered[r.location..<NSMaxRange(r)].contains(true) else { continue }
-                if kind == "PASSWORD" || kind == "TOKEN", ns.character(at: r.location) == 96 { // `
+                // valore aperto da un backtick; tra virgolette il backtick è un carattere qualunque
+                if kind == "PASSWORD" || kind == "TOKEN", ns.character(at: r.location) == 96,
+                   r.location == 0 || ![34, 39].contains(ns.character(at: r.location - 1)) {
                     if isCommand(ns, value: r) { continue }
                     // si maschera il contenuto, non i backtick
                     while r.length > 0, ns.character(at: r.location) == 96 { r = NSRange(location: r.location + 1, length: r.length - 1) }
