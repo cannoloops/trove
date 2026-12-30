@@ -166,9 +166,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settings.lastBackup = Backup.lastBackupDate(at: dest)
                 settings.backupStatus = String(localized: "Backup salvato in \(dest.path).")
             case .failure(let error):
-                settings.backupStatus = error as? BackupError == .driveNotFound
-                    ? String(localized: "Google Drive per desktop non trovato.") : String(localized: "Backup non riuscito: \(error.localizedDescription)")
-                if manual { Toast.show(String(localized: "Backup non riuscito"), detail: settings.backupStatus ?? "") }
+                let detail = error as? BackupError == .driveNotFound ? String(localized: "Google Drive per desktop non trovato.") : error.localizedDescription
+                settings.backupStatus = error as? BackupError == .driveNotFound ? detail : String(localized: "Backup non riuscito: \(detail)")
+                if manual { Toast.show(String(localized: "Backup non riuscito"), detail: detail) }
             }
         }
     }
@@ -285,7 +285,7 @@ extension AppDelegate: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow else { return }
         DispatchQueue.main.async { [self] in
-            if settingsWindow === w { settingsWindow = nil }
+            if settingsWindow === w { settings.stopRecording(); settingsWindow = nil }
             if tutorialWindow === w { tutorialWindow = nil }
         }
     }

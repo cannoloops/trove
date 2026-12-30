@@ -22,7 +22,7 @@ enum Toast {
         let host = NSHostingView(rootView: view(title, detail: detail, icon: icon))
         let size = host.fittingSize
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-        p.level = .statusBar
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1) // sopra il pannello, che in basso lo coprirebbe
         p.isOpaque = false
         p.backgroundColor = .clear
         p.ignoresMouseEvents = true
