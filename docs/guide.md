@@ -33,7 +33,7 @@ When you paste with ↩ into the ChatGPT, Codex, Claude, Perplexity or Gemini de
 
 Detected: private keys (PEM, even cut off halfway), Anthropic, OpenAI, GitHub, GitLab, Hugging Face, npm, AWS, Slack, Google, Stripe keys and tokens, JWTs, Bearer tokens, cookies and headers like `X-API-Key`, `…_PASSWORD=`/`…_TOKEN=`/`…_API_KEY=` variables, `"password": "…"` style JSON/YAML keys, passwords in URLs (`user:pass@host`), INI and `.netrc` files, card numbers and IBANs. Detection is deliberately conservative, because a false positive would change what you paste.
 
-In the browser, masking isn't automatic. When you paste with ⌘V into claude.ai, chatgpt.com, gemini.google.com or perplexity.ai (Safari, Chrome, Arc, Brave, Edge, Firefox), Trove offers to hide what it found. The same offer appears when you press ⌘V in the desktop apps. It needs Trove set to **Always Allow** in **System Settings › Privacy & Security › Paste from Other Apps** (until then nothing is checked on ⌘V), and the AI chat option left on in Trove's Settings. ⌥↩ always pastes the masked version.
+In the browser, masking isn't automatic. When you paste with ⌘V, or with ↩ from Trove, into claude.ai, chatgpt.com, gemini.google.com or perplexity.ai (Safari, Chrome, Arc, Brave, Edge, Firefox), Trove offers to hide what it found. The same offer appears when you press ⌘V in the desktop apps. It needs Trove set to **Always Allow** in **System Settings › Privacy & Security › Paste from Other Apps** (until then nothing is checked on ⌘V), and the AI chat option left on in Trove's Settings. ⌥↩ always pastes the masked version.
 
 ## Backup and restore
 
