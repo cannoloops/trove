@@ -166,8 +166,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 settings.lastBackup = Backup.lastBackupDate(at: dest)
                 settings.backupStatus = String(localized: "Backup salvato in \(dest.path).")
             case .failure(let error):
-                let detail = error as? BackupError == .driveNotFound ? String(localized: "Google Drive per desktop non trovato.") : error.localizedDescription
-                settings.backupStatus = error as? BackupError == .driveNotFound ? detail : String(localized: "Backup non riuscito: \(detail)")
+                let known: String? = switch error as? BackupError {
+                case .driveNotFound: String(localized: "Google Drive per desktop non trovato.")
+                case .wouldEraseBackup: String(localized: "La cronologia su questo Mac è vuota: il backup su Drive non è stato sovrascritto. Per recuperarla usa «Ripristina dal backup…».")
+                default: nil
+                }
+                let detail = known ?? error.localizedDescription
+                settings.backupStatus = known ?? String(localized: "Backup non riuscito: \(detail)")
                 if manual { Toast.show(String(localized: "Backup non riuscito"), detail: detail) }
             }
         }
