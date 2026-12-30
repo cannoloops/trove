@@ -34,17 +34,20 @@ public enum Secrets {
         ("TOKEN", #"\bBearer\s+([A-Za-z0-9._~+/\-]{16,}=*)"#, 1),
         ("TOKEN", #"(?i)\bAuthorization:[ \t]*(?:Basic|Token|ApiKey)[ \t]+([A-Za-z0-9._~+/\-]{8,}=*)"#, 1),
         // header HTTP: X-API-Key, x-auth-token, X-Vault-Token… e i cookie, che sono credenziali per intero
-        ("TOKEN", #"(?i)\b(?:x-[a-z\-]{0,30}(?:key|token|secret|auth)|api-key)[ \t]*:[ \t]*([^\s"']{8,})"#, 1),
+        // il valore non è codice: `process.env.KEY`, `authToken,`, `cacheKey(for: url)`
+        ("TOKEN", #"(?i)\b(?:x-[a-z\-]{0,30}(?:key|token|secret|auth)|api-key)[ \t]*:[ \t]*(?![a-z_$]+(?:(?:\.[a-z_$]+)+[!?,;]?|[,;)])(?:[\s"']|$))(?![^\s"']*[()\[\]{}])([^\s"']{8,})"#, 1),
         ("TOKEN", #"(?i)\b(?:Set-)?Cookie:[ \t]*([\w.\-]{1,64}=[^\s;"']{8,}[^\n"']*)"#, 1),
         ("AWS_KEY", #"(?i)\baws_?secret_?access_?key["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+])"#, 1),
         // variabili d'ambiente in maiuscolo che *finiscono* con la parola chiave: DB_PASSWORD=…, GITHUB_TOKEN=…, PGPASSWORD=…
         // (nessun prefisso nella regex: provarlo a ogni posizione costa 40 passi per carattere)
         // tra virgolette il valore arriva alla virgoletta di chiusura (spazi e simboli compresi)…
-        ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*(["'])((?:(?!\1)[^\n]){4,})\1"#, 2),
-        // …senza virgolette arriva allo spazio, meno la punteggiatura che lo chiude: `f(TOKEN=abc123);`
-        ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>])"#, 1),
+        ("PASSWORD", #"(?:\#(envKeys))\#(keyEnd("\""))[ \t]*[=:][ \t]*"([^"\n]{4,})""#, 1),
+        ("PASSWORD", #"(?:\#(envKeys))\#(keyEnd("'"))[ \t]*[=:][ \t]*'([^'\n]{4,})'"#, 1),
+        // …senza virgolette arriva allo spazio, meno la punteggiatura che lo chiude (al più 8 segni, es. `);`)
+        ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}?[^\s"'),;\]}>`])(?=[),;\]}>`.]{0,8}(?:[\s"']|$))"#, 1),
         // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`) con valore tra virgolette e senza spazi
-        ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
+        ("PASSWORD", #"(?i)(?:\#(keys))\#(keyEnd("\""))[ \t]*[:=][ \t]*"([^"'\s]{4,})""#, 1),
+        ("PASSWORD", #"(?i)(?:\#(keys))\#(keyEnd("'"))[ \t]*[:=][ \t]*'([^"'\s]{4,})'"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
         // Prima della regola a riga intera, che altrimenti prenderebbe anche `&x=1`. Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
@@ -54,8 +57,8 @@ public enum Secrets {
         ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd["']?[ \t]*:|(?:\#(keys))["']?[ \t]*[:=])[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])\#(notCode)[^\s"'#]{3,}[^\s"'#,;{])[ \t]*$"#, 1),
         // riga di comando: --password x, --token=x; mysql -pSEGRETO
         ("PASSWORD", #"(?<!\S)--(?:password|passwd|token|api-key|secret)(?:=|\s+)([^\s"'\-][^\s"']{3,})"#, 1),
-        // .netrc: `machine host login utente password segreto`, anche su più righe
-        ("PASSWORD", #"(?i)\b(?:machine\s+\S{1,200}|default)\s+login\s+\S{1,200}\s+password\s+([^\s"']{4,})"#, 1),
+        // .netrc: `machine <host> login <utente> password <segreto>`, anche su più righe
+        ("PASSWORD", #"(?i)\b(?:machine\s+\S{1,200}|default)\s+login\s+\S{1,200}\s+password\s+([^\s"'`]{4,})"#, 1),
         ("PASSWORD", #"\b(?:sshpass|docker[ \t]+login)\b[^\n]{0,200}?\s-p[ \t]*([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p([^\s"']{4,})"#, 1),
         ("PASSWORD", #"\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s+(?!\w+://)[^\s:"']{1,64}:([^\s"']{4,})"#, 1),
@@ -69,13 +72,19 @@ public enum Secrets {
     /// Il valore non è codice: niente chiamate (`z.string().min(8)`), catene di identificatori (`process.env.SECRET!`),
     /// tipi (`String?`, `string[]`). Vale solo per la regola YAML, dove `chiave: valore` è anche un campo tipizzato.
     static let notCode = #"(?![^\s"'#]*[()\[\]])(?![A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+[!?]?[ \t]*$)(?![A-Za-z]+(?:\[\]|[?!])[ \t]*$)"#
+    /// Fine della chiave prima di un valore tra virgolette `q`. In `"TOKEN=" + token` la stringa si apre prima della chiave,
+    /// quindi la virgoletta dopo `=` la chiude: la chiave non deve seguire la stessa virgoletta, a meno che un'altra la chiuda
+    /// (`"token": "…"`). Con virgolette diverse il valore è annidato: `sh -c "TOKEN='…' cmd"`.
+    static func keyEnd(_ q: String) -> String { #"(?:(?<!\#(q)\w{1,60})|["'])"# }
     static let envKeys = "PASSWORD|PASSWD|PASSPHRASE|SECRET_KEY|PRIVATE_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
     static let keys = "password|passwd|passphrase|secret_?key|private_?key|client_secret|secret|api_?key|access_?key|token"
 
-    /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`, `[REDACTED]`).
+    /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`,
+    /// `[REDACTED]`, `YOUR_API_KEY`, `changeme`, `…`), comandi tra backtick, sola punteggiatura.
     static func isPlaceholder(_ v: String) -> Bool {
         v.allSatisfy(\.isNumber) || ["true", "false", "null", "none", "nil", "undefined"].contains(v.lowercased())
-            || v.hasPrefix("<") || v.hasPrefix("[") || v.range(of: #"^\$[{(]?\w+[})]?$"#, options: .regularExpression) != nil
+            || v.hasPrefix("<") || v.hasPrefix("[") || v.hasPrefix("`") || v.hasPrefix("...") || !v.contains { $0.isLetter || $0.isNumber }
+            || v.range(of: #"^\$[{(]?\w+[})]?$|^[\w\-]*(?i:your|xxx|example|changeme)[\w\-]*$"#, options: .regularExpression) != nil
     }
 
     /// Dati personali italiani (regole e checksum dalla rete regex di rizzo-pii), solo con `pii: true`.
@@ -107,7 +116,7 @@ public enum Secrets {
                 if kind == "CARD", !luhn(v) { continue }
                 if kind == "IBAN", !iban(v.replacingOccurrences(of: " ", with: "")) { continue }
                 if kind == "OPENAI_KEY", !v.contains(where: \.isNumber) { continue } // es. .sk-loading-spinner-container
-                if kind == "PASSWORD", isPlaceholder(v) { continue }
+                if kind == "PASSWORD" || kind == "TOKEN", isPlaceholder(v) { continue }
                 if kind == "CF", !cf(v.uppercased()) { continue }
                 if kind == "PIVA", !piva(v) { continue }
                 taken.append((r, kind))

@@ -165,6 +165,49 @@ import Testing
         #expect(growsLinearly { _ = Secrets.redact("-----BEGIN PRIVATE KEY-----\n" + String(repeating: "A\n", count: $0 / 2)) })
     }
 
+    /// Falsi positivi misurati sul codice del progetto: dopo un header, segnaposto e codice non sono token.
+    @Test func headersSparePlaceholdersAndCode() {
+        for s in ["X-API-Key: ${API_KEY}", "x-api-key: YOUR_API_KEY", "x-goog-api-key: process.env.KEY", "let x-cache-key: cacheKey(for: url)",
+                  "X-API-Key: <TOKEN_1>", "'X-Auth-Token': authToken,", "X-Api-Key: xxxxxxxxxxxx", "Api-Key: CHANGEME", "x-api-key: your-api-key-here",
+                  #"curl -H "x-api-key: settings.apiKey" x.io"#] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+        #expect(Secrets.redact("X-API-Key: 9f8e7d6c5b4a39281716").text == "X-API-Key: <TOKEN_1>")
+        #expect(Secrets.redact("X-Auth-Token: user.name.9f8e7d6c").text == "X-Auth-Token: <TOKEN_1>") // i punti da soli non fanno codice
+    }
+
+    /// `"TOKEN=" + token`: la virgoletta subito dopo `=` chiude una stringa aperta prima della chiave, non apre un valore.
+    @Test func quoteAfterEqualsClosesAString() {
+        for s in [#"print("TOKEN=" + token + " ok")"#, #"line("OPENAI_API_KEY=", clean ? "a" : "b", hot: clean)"#,
+                  #"Text("\(Text(verbatim: "ANTHROPIC_API_KEY=").bold())\(Text(verbatim: p == 2 ? "a" : "b"))")"#,
+                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+        #expect(Secrets.redact(#"export DB_PASSWORD="Xk9 mP2""#).text == #"export DB_PASSWORD="<PASSWORD_1>""#)
+        #expect(Secrets.redact(#"{"API_KEY": "abc 12345"}"#).text == #"{"API_KEY": "<PASSWORD_1>"}"#)
+        #expect(Secrets.redact(#"{"token": "abc123def456"}"#).text == #"{"token": "<PASSWORD_1>"}"#)
+        // virgolette diverse: il valore è annidato nella stringa
+        #expect(Secrets.redact(#"sh -c "SECRET_KEY='abc 12345' ./run""#).text == #"sh -c "SECRET_KEY='<PASSWORD_1>' ./run""#)
+        #expect(Secrets.redact(#"echo 'token="abc123def456"'"#).text == #"echo 'token="<PASSWORD_1>"'"#)
+        #expect(Secrets.redact(#"curl -d "password=hunter22" x.io"#).text == #"curl -d "password=<PASSWORD_1>" x.io"#)
+    }
+
+    /// Puntini e segnaposto non sono valori; il valore si ferma prima della punteggiatura che lo chiude.
+    @Test func ellipsisAndTrailingPunctuation() {
+        for s in ["(for example `export API_KEY=…`).", "export API_KEY=...", "API_KEY=YOUR_API_KEY", "TOKEN=xxxxxxxx", "PASSWORD=`cat pw.txt`", "DB_PASSWORD=changeme"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+        #expect(Secrets.redact("`f(TOKEN=abc123);`").text == "`f(TOKEN=<PASSWORD_1>);`")
+        #expect(Secrets.redact("usa TOKEN=abc123.").text == "usa TOKEN=<PASSWORD_1>.")
+        #expect(Secrets.redact("`machine host login utente password segreto9`, poi").text == "`machine host login utente password <PASSWORD_1>`, poi")
+    }
+
+    @Test func closingPunctuationIsLinear() {
+        for unit in ["TOKEN=", ")", "TOKEN=a)", "`", "\"TOKEN\"", "\"token="] {
+            #expect(growsLinearly { _ = Secrets.redact("TOKEN=abc" + String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql
