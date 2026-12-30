@@ -203,9 +203,18 @@ public final class Store: @unchecked Sendable {
         guard sqlite3_prepare_v2(db, "PRAGMA quick_check", -1, &st, nil) == SQLITE_OK else { return false }
         defer { sqlite3_finalize(st) }
         guard sqlite3_step(st) == SQLITE_ROW, let r = sqlite3_column_text(st, 0), String(cString: r) == "ok" else { return false }
-        var items: OpaquePointer?
-        defer { sqlite3_finalize(items) }
-        return sqlite3_prepare_v2(db, "SELECT count(*) FROM items", -1, &items, nil) == SQLITE_OK
+        return itemCount(at: url) != nil
+    }
+
+    /// Numero di elementi nel database a `url`, `nil` se non si apre o non ha la tabella `items`.
+    public static func itemCount(at url: URL) -> Int? {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        guard sqlite3_prepare_v2(db, "SELECT count(*) FROM items", -1, &st, nil) == SQLITE_OK, sqlite3_step(st) == SQLITE_ROW else { return nil }
+        return Int(sqlite3_column_int64(st, 0))
     }
 
     // MARK: private

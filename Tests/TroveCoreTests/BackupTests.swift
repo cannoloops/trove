@@ -37,4 +37,21 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: r.blobsDir.appendingPathComponent("a.png").path))
         #expect(Backup.lastBackupDate(at: dest) != nil)
     }
+
+    /// Mac nuovo, backup prima del ripristino: un archivio vuoto non deve cancellare un backup pieno.
+    @Test func emptyStoreDoesNotEraseBackup() throws {
+        let dest = tempDir()
+        let s = try Store(directory: tempDir())
+        try Data([9]).write(to: s.blobsDir.appendingPathComponent("a.png"))
+        try s.insert(textItem("ricordami"))
+        try Backup.run(store: s, to: dest)
+        let fresh = try Store(directory: tempDir())
+        #expect(throws: BackupError.wouldEraseBackup) { try Backup.run(store: fresh, to: dest) }
+        #expect(Store.itemCount(at: dest.appendingPathComponent("trove.sqlite")) == 1)
+        #expect(FileManager.default.fileExists(atPath: dest.appendingPathComponent("blobs/a.png").path))
+        // un archivio vuoto su una cartella senza backup, o con un backup vuoto, resta lecito
+        let empty = tempDir()
+        try Backup.run(store: fresh, to: empty)
+        try Backup.run(store: fresh, to: empty)
+    }
 }

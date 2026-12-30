@@ -1,6 +1,6 @@
 import Foundation
 
-public enum BackupError: Error, Equatable { case driveNotFound, backupMissing, backupCorrupted }
+public enum BackupError: Error, Equatable { case driveNotFound, backupMissing, backupCorrupted, wouldEraseBackup }
 
 /// Backup nella cartella locale di Google Drive per desktop (che sincronizza da sé).
 public enum Backup {
@@ -39,13 +39,15 @@ public enum Backup {
     /// DB copiato in modo atomico + blob mancanti copiati (incrementale).
     public static func run(store: Store, to dest: URL) throws {
         let fm = FileManager.default
+        let final = dest.appendingPathComponent("trove.sqlite")
+        // archivio locale vuoto (Mac nuovo, prima del ripristino) e backup pieno: sovrascriverlo cancellerebbe l'unica copia
+        if store.count() == 0, (Store.itemCount(at: final) ?? 0) > 0 { throw BackupError.wouldEraseBackup }
         let blobs = dest.appendingPathComponent("blobs")
         try fm.createDirectory(at: blobs, withIntermediateDirectories: true)
         // il file temporaneo sta fuori dalla cartella sincronizzata, così Drive non lo carica a metà
         let tmp = fm.temporaryDirectory.appendingPathComponent("trove-backup-\(UUID().uuidString).sqlite")
         defer { try? fm.removeItem(at: tmp) }
         try store.vacuum(into: tmp)
-        let final = dest.appendingPathComponent("trove.sqlite")
         if fm.fileExists(atPath: final.path) { _ = try fm.replaceItemAt(final, withItemAt: tmp) } else { try fm.moveItem(at: tmp, to: final) }
         try syncBlobs(from: store.blobsDir, to: blobs)
         pruneBlobs(at: blobs, keeping: store.blobsDir)

@@ -37,6 +37,7 @@ import Testing
         try Data([1]).write(to: s.blobsDir.appendingPathComponent("a.png"))
         var img = textItem("", kind: .image); img.hash = "img"; img.blobPath = "a.png"
         let id = try s.insert(img)
+        try s.insert(textItem("resta")) // un archivio del tutto vuoto non sovrascrive il backup
         try Backup.run(store: s, to: dest)
         #expect(FileManager.default.fileExists(atPath: dest.appendingPathComponent("blobs/a.png").path))
         s.delete(id)
