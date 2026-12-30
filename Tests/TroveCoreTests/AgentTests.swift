@@ -123,7 +123,7 @@ import Testing
         #expect(try Data(contentsOf: p) == Data([1, 2, 3]))
     }
     @Test func textIsCleanedAndRedacted() {
-        let r = AgentPaste.text("\u{1B}[32m  export GITHUB_TOKEN=ghp_1234567890abcdefghijABCDEFGHIJ123456\u{1B}[0m  ")
+        let r = AgentPaste.redact("\u{1B}[32m  export GITHUB_TOKEN=ghp_1234567890abcdefghijABCDEFGHIJ123456\u{1B}[0m  ").text
         #expect(r == "export GITHUB_TOKEN=<GITHUB_TOKEN_1>")
     }
 }

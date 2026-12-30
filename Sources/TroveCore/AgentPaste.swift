@@ -2,10 +2,6 @@ import Foundation
 
 /// "Incolla per agenti": testo pulito e senza segreti, immagini come percorso file.
 public enum AgentPaste {
-    public static func text(_ s: String, fromTerminal: Bool = false) -> String {
-        redact(s, fromTerminal: fromTerminal).text
-    }
-
     public static func redact(_ s: String, fromTerminal: Bool = false) -> Secrets.Result {
         Secrets.redact(Cleaner.clean(s, fromTerminal: fromTerminal), pii: true)
     }

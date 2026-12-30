@@ -129,10 +129,6 @@ public final class Store: @unchecked Sendable {
         }
     }
 
-    public func recent(limit: Int, offset: Int) -> [ClipItem] {
-        query("SELECT \(Self.cols) FROM items ORDER BY created DESC LIMIT ? OFFSET ?", Int64(limit), Int64(offset))
-    }
-
     /// Elementi mai arricchiti (niente tag né embedding), dal più recente.
     public func pendingEnrichmentIds() -> [Int64] {
         lock.withLock {
@@ -146,13 +142,6 @@ public final class Store: @unchecked Sendable {
 
     /// Corpus per la ricerca: senza rtf/html (pesanti); `get` li restituisce per anteprima e incolla.
     public func all() -> [ClipItem] { query("SELECT \(Self.lightCols) FROM items ORDER BY created DESC") }
-
-    public func items(ids: [Int64]) -> [ClipItem] {
-        guard !ids.isEmpty else { return [] }
-        let byId = Dictionary(uniqueKeysWithValues:
-            query("SELECT \(Self.cols) FROM items WHERE id IN (\(ids.map(String.init).joined(separator: ",")))").map { ($0.id, $0) })
-        return ids.compactMap { byId[$0] }
-    }
 
     /// Ricerca full-text. Token ≥3 caratteri passano da FTS5 trigram; query più corte usano LIKE.
     public func ftsSearch(_ q: String, limit: Int) -> [Int64] {

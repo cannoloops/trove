@@ -19,7 +19,7 @@ func textItem(_ s: String, kind: ClipKind = .text, app: String? = nil, at: Date 
         _ = try s.insert(textItem("beta", at: Date(timeIntervalSince1970: 200)))
         let a2 = try s.insert(textItem("alpha", at: Date(timeIntervalSince1970: 300)))
         #expect(a == a2)
-        let r = s.recent(limit: 10, offset: 0)
+        let r = s.all()
         #expect(r.map(\.text) == ["alpha", "beta"])
         #expect(s.count() == 2)
     }
@@ -83,7 +83,7 @@ func textItem(_ s: String, kind: ClipKind = .text, app: String? = nil, at: Date 
         let a = try s.insert(textItem("a", at: Date(timeIntervalSince1970: 1)))
         try s.insert(textItem("b", at: Date(timeIntervalSince1970: 2)))
         s.touch(a)
-        #expect(s.recent(limit: 1, offset: 0).first?.id == a)
+        #expect(s.all().first?.id == a)
     }
 
     /// Un carattere NUL nel testo copiato non deve troncare ciò che si salva né ciò che si cerca.
