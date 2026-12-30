@@ -69,11 +69,16 @@ public enum Search {
         let phrase = Array(normalize(text).utf8)
         let tokens = phrase.split(separator: 0x20).map(Array.init)
         let qvec = exactOnly ? nil : Embedder.embed(text)
+        // `c++`, `c#`: tolti i simboli resta una lettera, che per assonanza troverebbe tutto. Si cerca alla lettera (FTS).
+        let literalOnly = text.split(whereSeparator: \.isWhitespace).contains { w in
+            w.contains { !$0.isLetter && !$0.isNumber } && normalize(String(w)).count < 3
+        }
 
         // livello: 0 frase esatta, 1 tutte le parole presenti, 2 assonanza (typo, sinonimi, significato)
         var scored: [(ClipItem, tier: Int, score: Double)] = []
         for (n, it) in items.enumerated() {
             if n % 256 == 0, Task.isCancelled { return [] } // una nuova digitazione ha superato questa ricerca
+            if literalOnly, !fts.contains(it.id) { continue }
             // ponytail: refusi e frase cercati nei primi `normLimit` caratteri; oltre, la parola esatta la trova l'FTS (livello 1)
             let (inNorm, fz) = normalized(it).withUnsafeBufferPointer { norm in
                 (contains(norm, phrase), exactOnly ? 0 : fuzzyScore(tokens, in: norm))

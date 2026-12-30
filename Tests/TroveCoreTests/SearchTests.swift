@@ -64,6 +64,16 @@ import Testing
         #expect(Search.run(Query.parse("\"ago nel fienile\""), store: s).isEmpty)
     }
 
+    /// `c++` non è la lettera «c»: una parola fatta quasi solo di simboli si cerca alla lettera.
+    @Test func symbolQueriesMatchLiterally() throws {
+        let s = try Store(directory: tempDir())
+        for t in ["corso di c++ avanzato", "esempi in C# e F#", "una nota qualsiasi con la lettera c", "node_modules/.bin"] { try s.insert(textItem(t)) }
+        #expect(Search.run(Query.parse("c++"), store: s).map(\.text) == ["corso di c++ avanzato"])
+        #expect(Search.run(Query.parse("c#"), store: s).map(\.text) == ["esempi in C# e F#"])
+        #expect(Search.run(Query.parse("corso c++"), store: s).map(\.text) == ["corso di c++ avanzato"])
+        #expect(Search.run(Query.parse("node_modlues"), store: s).map(\.text) == ["node_modules/.bin"]) // i refusi restano tollerati
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))
