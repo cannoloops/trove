@@ -44,8 +44,9 @@ public enum Secrets {
         ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*(["'])((?:(?!\1)[^\n]){4,})\1"#, 2),
         // …senza virgolette arriva allo spazio, meno la punteggiatura che lo chiude (parentesi, virgola, punto, backtick)
         ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>`.])"#, 1),
-        // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`) con valore tra virgolette e senza spazi
-        ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
+        // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`, `$config['password']`) con valore senza spazi tra virgolette,
+        // anche tipografiche, o tra backtick (codice in linea del markdown)
+        ("PASSWORD", #"(?i)(?:\#(keys))["']?\]?[ \t]*[:=][ \t]*["'`“‘]([^"'`“”‘’\s]{4,})["'`”’]"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
         // Prima della regola a riga intera, che altrimenti prenderebbe anche `&x=1`. Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
@@ -82,15 +83,19 @@ public enum Secrets {
     }
 
     /// `<your-key>` e `[REDACTED]`: il valore si apre e si chiude con il delimitatore (la chiusura può restare subito fuori dal valore).
-    /// Un comando tra backtick ha spazi: basta che il backtick si richiuda sulla stessa riga.
     static func isDelimited(_ ns: NSString, value r: NSRange) -> Bool {
         let open = ns.character(at: r.location), end = NSMaxRange(r)
-        if open == 96 { // `
-            return ns.substring(with: NSRange(location: r.location + 1, length: min(200, ns.length - r.location - 1))).prefix { $0 != "\n" }.contains("`")
-        }
         guard open == 60 || open == 91 else { return false } // < [
         let close: unichar = open == 60 ? 62 : 93
         return ns.character(at: end - 1) == close || (end < ns.length && ns.character(at: end) == close)
+    }
+
+    /// Il valore inizia con un backtick: è un comando (`cat /run/secret`) solo se dentro c'è uno spazio, cioè il valore si ferma
+    /// a uno spazio e il backtick si richiude più avanti sulla riga. Senza spazi è codice in linea del markdown: un segreto.
+    static func isCommand(_ ns: NSString, value r: NSRange) -> Bool {
+        let end = NSMaxRange(r)
+        guard end < ns.length, [32, 9].contains(ns.character(at: end)), !ns.substring(with: r).dropFirst().contains("`") else { return false }
+        return ns.substring(with: NSRange(location: end, length: min(200, ns.length - end))).prefix { $0 != "\n" }.contains("`")
     }
 
     /// Dati personali italiani (regole e checksum dalla rete regex di rizzo-pii), solo con `pii: true`.
@@ -116,8 +121,15 @@ public enum Secrets {
         var covered = [Bool](repeating: false, count: scan.length)
         for (kind, re, group) in pii ? rules + piiRules : rules {
             for m in re.matches(in: s, range: scan) {
-                let r = m.range(at: group)
+                var r = m.range(at: group)
                 guard r.location != NSNotFound, !covered[r.location..<NSMaxRange(r)].contains(true) else { continue }
+                if kind == "PASSWORD" || kind == "TOKEN", ns.character(at: r.location) == 96 { // `
+                    if isCommand(ns, value: r) { continue }
+                    // si maschera il contenuto, non i backtick
+                    r = NSRange(location: r.location + 1, length: r.length - (r.length > 1 && ns.character(at: NSMaxRange(r) - 1) == 96 ? 2 : 1))
+                    // un altro backtick in mezzo: sono più frammenti di codice in fila (`…_TOKEN=`/`…_API_KEY=`), non un valore
+                    guard r.length > 0, !ns.substring(with: r).contains("`") else { continue }
+                }
                 let v = ns.substring(with: r)
                 if kind == "CARD", !luhn(v) { continue }
                 if kind == "IBAN", !iban(v.replacingOccurrences(of: " ", with: "")) { continue }

@@ -231,7 +231,7 @@ import Testing
     /// Un valore è un segnaposto solo se lo è per intero, non se contiene quelle parole o inizia con quei caratteri.
     @Test func placeholdersMustBeTheWholeValue() {
         for s in ["password='my-example-pw1'", "SECRET=prod_example_9f8a7b6c", "API_KEY=your-9f8a7b6c5d4e3f2a", "PASSWORD=example-Pa55w0rd",
-                  #"api_key: "your_real_k3y_9f8a""#, "PASSWORD=...hidden123real", #"password: "...S3cret!""#, "PASSWORD=`tick-pw-12345",
+                  #"api_key: "your_real_k3y_9f8a""#, "PASSWORD=...hidden123real", #"password: "...S3cret!""#,
                   "PASSWORD=!@#$%^&*", #"password: "*&^%$#@!""#, "PASSWORD=<3mylove99", "PASSWORD=[abc123",
                   "PASSWORD=<3mylove99 > log", "PASSWORD=[abc123 (vedi [2])"] {
             #expect(kinds(s) == ["PASSWORD"], "\(s)")
@@ -242,6 +242,26 @@ import Testing
         for s in ["DB_PASSWORD=changeme", "PASSWORD=example", "API_KEY=your-api-key", "API_KEY=YOUR_API_KEY", "PASSWORD=xxxxxxxx", #"password: "....""#,
                   #"password: "…………""#, "PASSWORD=********", "DB_PASSWORD=`cat /run/secret`", "TOKEN=<your-token>", "password: [REDACTED]", "TOKEN=${TOKEN}"] {
             #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
+    /// Il codice in linea del markdown è il modo normale di scrivere una password in una chat: si maschera il contenuto dei backtick.
+    /// Resta in chiaro solo un comando (`cat /run/secret`), che ha uno spazio dentro.
+    @Test func inlineCodeValuesAreRedacted() {
+        for (s, v) in [("password: `hunter22`", "hunter22"), ("PASSWORD=`hunter22`", "hunter22"), ("API_KEY=`k3y-9f8a7b6c`, poi riavvia", "k3y-9f8a7b6c"),
+                       ("X-API-Key: `abc123def456`", "abc123def456"), ("la password è password: `hunter22`", "hunter22"),
+                       ("token: `ghx_9f8a7b6c5d` (non condividerlo)", "ghx_9f8a7b6c5d"), ("PASSWORD=`tick-pw-12345", "tick-pw-12345")] {
+            #expect(Secrets.redact(s).found.map(\.value) == [v], "\(s)")
+        }
+        #expect(Secrets.redact("PASSWORD=`hunter22`").text == "PASSWORD=`<PASSWORD_1>`")
+        for s in ["DB_PASSWORD=`cat /run/secret`", "PASSWORD=`cat pw.txt`", "API_KEY=`changeme`", "le variabili `…_PASSWORD=`/`…_TOKEN=`/`…_API_KEY=`"] { #expect(kinds(s) == [], "\(s)") }
+    }
+
+    /// Chiave tra parentesi quadre (`$config['password'] = '…'`) e virgolette tipografiche, anche a metà frase.
+    @Test func bracketKeysAndCurlyQuotes() {
+        for (s, v) in [("$config['password'] = 'hunter22';", "hunter22"), (#"os.environ["API_KEY"] = "k3y-9f8a7b6c""#, "k3y-9f8a7b6c"),
+                       ("usa password: “hunter22” per entrare", "hunter22"), ("password: ‘hunter22’", "hunter22")] {
+            #expect(Secrets.redact(s).found.map(\.value) == [v], "\(s)")
         }
     }
 
