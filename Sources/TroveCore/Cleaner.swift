@@ -21,13 +21,17 @@ public enum Cleaner {
         guard fromTerminal || s != unix || framed || marked || padded else { return raw }
 
         var lines: [String] = []
+        var fixed: [Bool] = [] // righe che non si uniscono alla precedente: quelle con un simbolo e l'output di uno strumento
+        var tool = false       // dentro il risultato di uno strumento (da «⎿» alla riga vuota o al simbolo seguente)
         var hang = 0 // rientro delle righe di continuazione sotto un simbolo ⏺/⎿
         for var line in original {
             if framed, isBoxLine(line) { continue }
             if framed, line.range(of: #"^\s*[│┃║].*[│┃║]\s*$"#, options: .regularExpression) != nil {
                 line = trimTrailingBar(line.replacingOccurrences(of: #"^\s*[│┃║]\s?"#, with: "", options: .regularExpression))
             }
-            if let r = line.range(of: marker, options: .regularExpression) {
+            let symbol = line.range(of: marker, options: .regularExpression)
+            if let r = symbol {
+                tool = line[r].contains("⎿")
                 hang = line.distance(from: line.startIndex, to: r.upperBound)
                 line.removeSubrange(r)
             } else if hang > 0, line.hasPrefix(String(repeating: " ", count: hang)) {
@@ -36,11 +40,13 @@ public enum Cleaner {
                 hang = 0
             }
             lines.append(String(dropTrailingSpaces(line.unicodeScalars[...])))
+            if lines[lines.count - 1].isEmpty { tool = false }
+            fixed.append(symbol != nil || tool)
         }
-        while lines.first?.isEmpty == true { lines.removeFirst() }
+        while lines.first?.isEmpty == true { lines.removeFirst(); fixed.removeFirst() }
         while lines.last?.isEmpty == true { lines.removeLast() }
         // le righe si riuniscono solo con una prova di TUI: l'output di un comando (git log, ls -l, tabelle) non è prosa
-        return (framed || marked ? unwrap(dedent(lines)) : dedent(lines)).joined(separator: "\n")
+        return (framed || marked ? unwrap(dedent(lines), fixed: fixed) : dedent(lines)).joined(separator: "\n")
     }
 
     static let ansiPatterns = [
@@ -88,15 +94,15 @@ public enum Cleaner {
     }
 
     /// Riunisce le righe di prosa spezzate da un TUI, che va a capo sugli spazi (un terminale, copiando una riga andata a capo da sola, non inserisce ritorni a capo).
-    static func unwrap(_ lines: [String]) -> [String] {
+    static func unwrap(_ lines: [String], fixed: [Bool]) -> [String] {
         let width = lines.map(\.count).max() ?? 0
         guard width >= 40 else { return lines }
         let full = { (l: String) in l.count >= width - 15 && l.contains(" ") && !isStructural(l) }
         var out: [String] = []
         var inFence = false
-        for line in lines {
+        for (i, line) in lines.enumerated() {
             if line.hasPrefix("```") { inFence.toggle(); out.append(line); continue }
-            if !inFence, let prev = out.last, full(prev), !prev.hasSuffix("\\"), !line.isEmpty,
+            if !inFence, !fixed[i], let prev = out.last, full(prev), !prev.hasSuffix("\\"), !line.isEmpty,
                prev.last.map({ !".:;!?".contains($0) }) ?? false,
                !line.hasPrefix(" "), !line.hasPrefix("\t"), !isStructural(line), !prev.hasPrefix(" "), !prev.hasPrefix("\t"),
                let word = line.split(separator: " ").first, word != prev.split(separator: " ").first, // due comandi o due istruzioni uguali

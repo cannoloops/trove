@@ -98,6 +98,25 @@ import Testing
         for s in samples { #expect(Cleaner.clean(s, fromTerminal: true) == s, "\(s)") }
     }
 
+    /// Il risultato di uno strumento (sotto «⎿») è output, non prosa: resta riga per riga fino alla riga vuota o al prossimo «⏺».
+    @Test func toolOutputUnderMarkerIsNotJoined() {
+        let raw = """
+        ⏺ Bash(git log --oneline -3)
+          ⎿  abea400 fix: tolto lo svuotamento del backup rimandato; se fallisce, l'avviso dice
+             34de844 fix: segreti tra più backtick o con un backtick dentro le virgolette doppie
+             122502c fix: se lo svuotamento del backup dopo «Cancella tutto» fallisce si completa
+        ⏺ Ho controllato gli ultimi tre commit e non vedo nulla che tocchi il monitor degli
+          appunti, quindi il difetto non viene da lì.
+        """
+        #expect(Cleaner.clean(raw) == """
+        Bash(git log --oneline -3)
+        abea400 fix: tolto lo svuotamento del backup rimandato; se fallisce, l'avviso dice
+        34de844 fix: segreti tra più backtick o con un backtick dentro le virgolette doppie
+        122502c fix: se lo svuotamento del backup dopo «Cancella tutto» fallisce si completa
+        Ho controllato gli ultimi tre commit e non vedo nulla che tocchi il monitor degli appunti, quindi il difetto non viene da lì.
+        """)
+    }
+
     @Test func cleanTextIsUnchanged() {
         #expect(!Cleaner.needsCleaning("Ciao, a domani."))
         #expect(Cleaner.needsCleaning("\u{1B}[1mbold\u{1B}[0m"))
