@@ -54,8 +54,9 @@ public enum SemanticTagger {
     static func parse(_ content: String) -> [String] {
         content.split(whereSeparator: { $0 == "," || $0 == "\n" })
             .map { part -> String in
-                let p = part.split(separator: ":").last.map(String.init) ?? ""
-                return p.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).lowercased()
+                // solo un'etichetta di lettere all'inizio («it:», «topic:»): tagliando a ogni `:` «8:05» diventava «05»
+                let p = String(part).replacingOccurrences(of: #"^\s*[\p{L} ]{1,30}:\s*(?![/\d])"#, with: "", options: .regularExpression)
+                return p.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).subtracting(["#"])).lowercased()
             }
             .filter { !$0.isEmpty && $0.count < 40 }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }

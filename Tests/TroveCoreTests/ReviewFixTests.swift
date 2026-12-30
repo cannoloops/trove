@@ -84,6 +84,16 @@ import Testing
         #expect(s.cleanTags() == 0) // la seconda volta non c'è più nulla da fare
     }
 
+    /// Dalla risposta del modello si toglie solo un'etichetta iniziale («it:», «topic:»): orari, URL e `c#` restano interi.
+    @Test func tagParsingKeepsColonsAndSymbols() {
+        #expect(SemanticTagger.parse("topic: art, Canvas, canvas, - brush.") == ["art", "canvas", "brush"])
+        #expect(SemanticTagger.parse("it: uno, due\nen:one, two") == ["uno", "due", "one", "two"])
+        #expect(SemanticTagger.parse("Ecco le parole chiave: casa, mare") == ["casa", "mare"])
+        #expect(SemanticTagger.parse("treno delle 8:05, binario 7, 9:30") == ["treno delle 8:05", "binario 7", "9:30"])
+        #expect(SemanticTagger.parse("c++, c#, f#, https://example.com/a") == ["c++", "c#", "f#", "https://example.com/a"])
+        #expect(SemanticTagger.parse("- **bold**, \"quoted\", fine.") == ["bold", "quoted", "fine"])
+    }
+
     @Test func corpusOmitsHeavyFieldsButGetHasThem() throws {
         let s = try Store(directory: tempDir())
         var it = textItem("rich", kind: .richText); it.rtf = Data([1, 2, 3]); it.html = "<b>rich</b>"
