@@ -41,6 +41,16 @@ import Testing
         }
     }
 
+    /// Una fila di ritorni a capo non deve costare O(n²) (regola YAML con `^\s*` multilinea).
+    @Test func newlineRunsAreFast() {
+        for s in ["Hello" + String(repeating: "\n", count: Secrets.limit), "Hello" + String(repeating: "\r\n", count: Secrets.limit / 2)] {
+            let t = Date()
+            _ = Secrets.redact(s, pii: true)
+            #expect(Date().timeIntervalSince(t) < 3)
+        }
+        #expect(Secrets.redact("a:\n  password: hunter22  \nb").text == "a:\n  password: <PASSWORD_1>  \nb")
+    }
+
     @Test func reportsTruncation() {
         #expect(!Secrets.redact("x").truncated)
         #expect(Secrets.redact(String(repeating: "a", count: Secrets.limit + 1)).truncated)

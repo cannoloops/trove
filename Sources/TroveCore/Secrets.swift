@@ -34,8 +34,9 @@ public enum Secrets {
         ("PASSWORD", #"\b[A-Z0-9_]{0,40}(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY)\s*[=:]\s*["']?([^\s"'<>(),;\[\]{}]{4,})"#, 1),
         // chiavi JSON/YAML con valore tra virgolette: "password": "…"
         ("PASSWORD", #"(?i)["']?\b(?:password|passwd|secret|client_secret|api_?key|access_?token|auth_?token)["']?\s*[:=]\s*["']([^"'\s]{4,})["']"#, 1),
-        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa)
-        ("PASSWORD", #"(?im)^\s*["']?(?:password|passwd|pwd|secret|client_secret|api_?key|access_?token|auth_?token)["']?\s*:\s*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})\s*$"#, 1),
+        // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa).
+        // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
+        ("PASSWORD", #"(?im)^[ \t]*["']?(?:password|passwd|pwd|secret|client_secret|api_?key|access_?token|auth_?token)["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
         // riga di comando: --password x, --token=x; mysql -pSEGRETO
         ("PASSWORD", #"(?<!\S)--(?:password|passwd|token|api-key|secret)(?:=|\s+)([^\s"'\-][^\s"']{3,})"#, 1),
         ("PASSWORD", #"\b(?:mysql|mysqldump|mariadb)\b[^\n]{0,200}?\s-p([^\s"']{4,})"#, 1),
