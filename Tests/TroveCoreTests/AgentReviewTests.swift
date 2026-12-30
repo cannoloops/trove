@@ -6,7 +6,7 @@ import Testing
     @Test func ordinaryCodeAndProseAreNotSecrets() {
         for s in ["token = request.headers.get(\"x\")", "max_tokens: 1024", "TOKEN_TTL=3600", "Il token: scade domani",
                   "password: dimenticata", "tokenizer = AutoTokenizer.from_pretrained(name)", ".sk-loading-spinner-container { }",
-                  "ordine 4000000000000002", "chiamami al 3331234567"] {
+                  "ordine 9000000000000001", "chiamami al 3331234567"] {
             #expect(Secrets.redact(s).found.isEmpty, "\(s)")
         }
     }

@@ -61,6 +61,18 @@ import Testing
         }
     }
 
+    /// Carte scritte senza separatori: prefisso e lunghezza del circuito (Visa, Mastercard, Amex) più Luhn.
+    @Test func cardsWithoutSeparators() {
+        for n in ["4111111111111111", "5555555555554444", "2223003122003222", "378282246310005"] {
+            #expect(Secrets.redact("carta \(n), scad. 12/29").text == "carta <CARD_1>, scad. 12/29", "\(n)")
+        }
+        for s in ["carta 4111111111111112",            // Luhn sbagliato
+                  "ordine 9111111111111119", "ordine 1234567890123452", // prefisso di nessun circuito
+                  "timestamp 1700000000000", "id 44111111111111111", "x4111111111111111", "0.4111111111111111"] {
+            #expect(kinds(s) == [], "\(s)")
+        }
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql

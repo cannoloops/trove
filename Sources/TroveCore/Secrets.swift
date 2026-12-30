@@ -51,6 +51,8 @@ public enum Secrets {
         ("PASSWORD", #"\bcurl\b[^\n]{0,200}?\s(?:-u|--user)\s+(?!\w+://)[^\s:"']{1,64}:([^\s"']{4,})"#, 1),
         ("PASSWORD", #"://[^\s:/@]{0,64}:([^\s/]{1,128})@[^\s@/]+"#, 1),
         ("CARD", #"\b\d{4}(?:[ -]\d{4}){3}(?:\d{1,3})?\b|\b3[47]\d{2}[ -]\d{6}[ -]\d{5}\b"#, 0),
+        // senza separatori il solo Luhn non basta (lo supera un numero su dieci): prefisso e lunghezza di Visa, Mastercard, Amex
+        ("CARD", #"(?<![\w.])(?:4\d{15}|5[1-5]\d{14}|2(?:2[2-9]\d|[3-6]\d\d|7[01]\d|720)\d{12}|3[47]\d{13})(?!\w)"#, 0),
         ("IBAN", #"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b"#, 0),
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1), $0.2) }
 
