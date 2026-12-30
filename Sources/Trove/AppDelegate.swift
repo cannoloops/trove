@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.commitDelete(wait: true)
             self?.store.deleteAll(); self?.model.reload()
             try? FileManager.default.removeItem(at: Paster.cacheDir)
+            // chi usa il backup automatico si aspetta che sparisca anche la copia su Drive; senza, la cartella non si crea
+            if self?.settings.autoBackup == true { self?.backupNow(manual: true, force: true) }
         }
 
         Theme.applyAppearance()
@@ -169,12 +171,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         backupNow(manual: false)
     }
 
-    private func backupNow(manual: Bool) {
+    /// `force`: dopo «Cancella tutto», l'archivio vuoto sovrascrive anche un backup pieno.
+    private func backupNow(manual: Bool, force: Bool = false) {
         let store = store!
         settings.backupStatus = String(localized: "Backup in corso…")
         let settings = settings
         Task {
-            let r = await Task.detached(priority: .utility) { Result { try Backup.runToDrive(store: store) } }.value
+            let r = await Task.detached(priority: .utility) { Result { try Backup.runToDrive(store: store, force: force) } }.value
             switch r {
             case .success(let dest):
                 settings.lastBackup = Backup.lastBackupDate(at: dest)

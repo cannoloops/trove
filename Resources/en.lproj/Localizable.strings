@@ -112,6 +112,7 @@
 "La cronologia su questo Mac verrà sostituita da quella del backup." = "The current history on this Mac will be replaced by the backup’s.";
 "Cancellare tutta la cronologia?" = "Delete all history?";
 "Cancella" = "Delete";
+"Gli elementi su questo Mac verranno eliminati. Con il backup automatico attivo verrà svuotato anche il backup su Google Drive." = "Items on this Mac will be deleted. Automatic backup is on, so the backup on Google Drive will be emptied too.";
 "Gli elementi su questo Mac verranno eliminati. I backup su Google Drive non verranno modificati." = "Items on this Mac will be deleted. Backups on Google Drive won’t be changed.";
 
 /* App delegate */

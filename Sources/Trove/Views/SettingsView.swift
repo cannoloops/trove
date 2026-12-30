@@ -170,6 +170,9 @@ struct SettingsView: View {
         .alert("Cancellare tutta la cronologia?", isPresented: $confirmClear) {
             Button("Cancella", role: .destructive, action: s.onClear)
             Button("Annulla", role: .cancel) {}
-        } message: { Text("Gli elementi su questo Mac verranno eliminati. I backup su Google Drive non verranno modificati.") }
+        } message: {
+            Text(s.autoBackup ? "Gli elementi su questo Mac verranno eliminati. Con il backup automatico attivo verrà svuotato anche il backup su Google Drive."
+                 : "Gli elementi su questo Mac verranno eliminati. I backup su Google Drive non verranno modificati.")
+        }
     }
 }
