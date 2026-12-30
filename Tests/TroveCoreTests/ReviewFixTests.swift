@@ -53,6 +53,14 @@ import Testing
         #expect(s.get(id)?.embedding == nil)
     }
 
+    /// «Arricchito, senza embedding» (lang vuoto) solo se non c'era nulla da calcolare: dopo un errore si riprova al prossimo avvio.
+    @Test func failedEnrichmentIsRetried() {
+        #expect(Enricher.lang(embedded: "it", basis: "ciao mondo", ocrFailed: false) == "it")
+        #expect(Enricher.lang(embedded: nil, basis: "ok", ocrFailed: false) == "")          // troppo corto: niente da calcolare
+        #expect(Enricher.lang(embedded: nil, basis: "ciao mondo", ocrFailed: false) == nil) // modello non disponibile ora
+        #expect(Enricher.lang(embedded: nil, basis: "", ocrFailed: true) == nil)            // OCR in errore
+    }
+
     @Test func corpusOmitsHeavyFieldsButGetHasThem() throws {
         let s = try Store(directory: tempDir())
         var it = textItem("rich", kind: .richText); it.rtf = Data([1, 2, 3]); it.html = "<b>rich</b>"

@@ -9,10 +9,11 @@ public enum Enricher {
     public static func enrich(_ item: ClipItem, store: Store) async {
         var ocr: String?
         var title: String?
+        var ocrFailed = false
         if item.kind == .image, let url = item.blobPath.flatMap(store.blobURL),
            let src = CGImageSourceCreateWithURL(url as CFURL, nil),
            let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) {
-            ocr = try? await self.ocr(cg)
+            do { ocr = try await self.ocr(cg) } catch { ocrFailed = true }
         }
         // solo se manca: un ri-arricchimento (aggiornamento, ripristino) non riapre tutta la history
         if item.kind == .link, item.title == nil, let url = titleURL(for: item.text, enabled: UserDefaults.standard.bool(forKey: "fetchLinkTitles")) {
@@ -26,7 +27,13 @@ public enum Enricher {
         let tags = basis.count >= 3 ? await SemanticTagger.keywords(for: basis) : []
         let emb = Embedder.embed(basis)
         store.update(ocr: ocr, title: title, tags: tags.isEmpty ? nil : tags.joined(separator: ", "),
-                     embedding: emb?.vec, lang: emb?.lang ?? "", for: item.id) // lang vuoto: arricchito, senza embedding
+                     embedding: emb?.vec, lang: lang(embedded: emb?.lang, basis: basis, ocrFailed: ocrFailed), for: item.id)
+    }
+
+    /// Lingua da salvare. Vuota = arricchito, senza embedding: l'elemento non torna in coda. `nil` = da riprovare al prossimo
+    /// avvio: l'OCR ha dato errore, o il testo c'era ma il modello di embedding non era disponibile in quel momento.
+    static func lang(embedded: String?, basis: String, ocrFailed: Bool) -> String? {
+        embedded ?? (ocrFailed || basis.count >= 3 ? nil : "")
     }
 
     public static func ocr(_ image: CGImage) async throws -> String {
