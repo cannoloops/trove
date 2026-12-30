@@ -78,7 +78,7 @@ public enum Search {
             // candidati, così il corpus non si scandisce una seconda volta.
             var filtered = q; filtered.literal = nil
             let a = run(filtered, store: store, corpus: all, expansions: expansions, limit: limit)
-            let seen = Set(a.map(\.id)), hits = Set(store.ftsSearch(literal, limit: 5000))
+            let seen = Set(a.map(\.id)), hits = Set(store.ftsSearch(literal.replacingOccurrences(of: "\"", with: ""), limit: 5000))
             let words = normalize(literal).split(separator: " ").map { Array(" \($0) ".utf8) }
             let b = all.filter { it in
                 guard hits.contains(it.id), !seen.contains(it.id), passes(it, dates: false) else { return false }

@@ -132,6 +132,8 @@ import Testing
         #expect(Search.run(Query.parse("riunione mese"), store: s).isEmpty)
         #expect(Search.run(Query.parse("riunione ieri"), store: s).isEmpty)
         #expect(Search.run(Query.parse("type:link fattura oggi"), store: s).isEmpty) // gli altri filtri valgono anche per il testo
+        // le virgolette della frase esatta non devono arrivare alla ricerca letterale
+        #expect(Search.run(Query.parse("\"fattura\" oggi"), store: s).map(\.text) == ["fattura enel", "fattura di oggi pomeriggio"])
     }
 
     /// `ieri` è solo ieri: gli elementi di oggi restano fuori.
