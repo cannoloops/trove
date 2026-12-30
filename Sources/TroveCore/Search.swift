@@ -111,7 +111,7 @@ public enum Search {
         for (n, it) in items.enumerated() {
             if n % 256 == 0, Task.isCancelled { return [] } // una nuova digitazione ha superato questa ricerca
             if literalOnly, !fts.contains(it.id) { continue }
-            // ponytail: refusi e frase cercati nei primi `normLimit` caratteri; oltre, la parola esatta la trova l'FTS (livello 1)
+            // ponytail: refusi e frase cercati nei primi `normLimit` caratteri; oltre, la parola esatta la trova l'FTS (livello 1), fino a `Store.indexLimit`
             let (inNorm, fz) = normalized(it).withUnsafeBufferPointer { norm in
                 (contains(norm, phrase), exactOnly ? 0 : fuzzyScore(tokens, in: norm))
             }

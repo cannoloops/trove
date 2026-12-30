@@ -259,9 +259,15 @@ public final class Store: @unchecked Sendable {
     private static let cols = "id,kind,text,rtf,html,blob,files,app,bundle,created,hash,ocr,title,emb,lang,tags"
     private static let lightCols = "id,kind,text,NULL,NULL,blob,files,app,bundle,created,hash,ocr,title,emb,lang,tags"
 
+    /// Del testo si indicizzano solo i primi `indexLimit` caratteri (OCR, titolo e tag per intero): l'indice a trigrammi con
+    /// cancellazione sicura si riscrive a ogni modifica, e su un testo di decine di MB terrebbe il lock per decine di secondi.
+    /// 200.000 caratteri costano circa 0,15 s a operazione; il testo resta salvato e incollabile per intero.
+    static let indexLimit = 200_000
+
     private func reindex(_ id: Int64) {
         run("DELETE FROM fts WHERE rowid=?", id)
-        guard let it = get(id) else { return }
+        guard var it = get(id) else { return }
+        it.text = String(it.text.prefix(Self.indexLimit))
         guard let st = try? prepare("INSERT INTO fts(rowid, body) VALUES(?,?)") else { return }
         defer { sqlite3_finalize(st) }
         sqlite3_bind_int64(st, 1, id)

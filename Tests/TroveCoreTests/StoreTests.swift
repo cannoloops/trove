@@ -24,6 +24,36 @@ func textItem(_ s: String, kind: ClipKind = .text, app: String? = nil, at: Date 
 }
 
 @Suite struct StoreTests {
+    /// Un testo enorme non deve bloccare l'archivio: si indicizza solo l'inizio, il testo resta salvato per intero.
+    @Test func hugeTextIsStoredWholeButIndexedOnlyAtTheStart() throws {
+        let s = try Store(directory: tempDir())
+        let n = Store.indexLimit
+        let text = "iniziale " + String(repeating: "x ", count: n) + "codafinale"
+        let id = try s.insert(textItem(text))
+        s.update(ocr: nil, title: nil, tags: "etichettaunica", embedding: nil, lang: "", for: id)
+        #expect(s.get(id)?.text == text) // incollabile per intero
+        #expect(s.ftsSearch("iniziale", limit: 5) == [id])
+        #expect(s.ftsSearch("etichettaunica", limit: 5) == [id]) // tag, OCR e titolo restano indicizzati
+        #expect(s.ftsSearch("codafinale", limit: 5).isEmpty) // limite noto: oltre `indexLimit` la ricerca non arriva
+    }
+
+    /// Oltre il limite dell'indice il costo non segue più la lunghezza: un testo 4 volte più lungo costa meno di 2,5 volte
+    /// (senza limite ne costava circa 5). Rapporto, non secondi; si riprova perché gli altri test girano in parallelo.
+    @Test func hugeTextCostDoesNotGrowWithLength() throws {
+        let s = try Store(directory: tempDir())
+        func time(_ n: Int) throws -> Double {
+            let text = (0..<n / 8).map { String($0 * 7919 % 9_999_991, radix: 36) }.joined(separator: " ") // trigrammi vari
+            let t = Date()
+            let id = try s.insert(textItem(text))
+            s.update(ocr: nil, title: nil, tags: "uno, due", embedding: nil, lang: "", for: id)
+            s.delete(id)
+            return Date().timeIntervalSince(t)
+        }
+        var ok = false
+        for _ in 0..<3 where !ok { ok = try time(8_000_000) < 2.5 * time(2_000_000) + 0.05 }
+        #expect(ok)
+    }
+
     @Test func dedupMovesToTop() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("alpha", at: Date(timeIntervalSince1970: 100)))
