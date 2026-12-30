@@ -61,6 +61,27 @@ import Testing
         #expect(Enricher.lang(embedded: nil, basis: "", ocrFailed: true) == nil)            // OCR in errore
     }
 
+    /// Il modello ripeteva le parole dell'istruzione («argomento, sinonimi, professioni, luoghi, oggetti, categoria») come tag:
+    /// cercare «luoghi» trovava tutta la cronologia. Non sono mai tag, e quelli già salvati si ripuliscono.
+    @Test func promptWordsAreNotTags() throws {
+        #expect(SemanticTagger.clean(["argomento", "sinonimi", "professioni", "luoghi", "oggetti", "categoria del testo", "latte", "pane"]) == ["latte", "pane"])
+        #expect(SemanticTagger.clean(["categoria", "fattura"]) == ["fattura"])
+
+        let s = try Store(directory: tempDir())
+        let dirty = try s.insert(textItem("comprare il latte")), echo = try s.insert(textItem("200×100")), fine = try s.insert(textItem("gita a Roma"))
+        s.update(ocr: nil, title: nil, tags: "argomento, sinonimi, professioni, luoghi, oggetti, categoria, spesa, milk", embedding: nil, lang: "it", for: dirty)
+        s.update(ocr: nil, title: nil, tags: "argomento, sinonimi, professioni, luoghi, oggetti, categoria", embedding: nil, lang: "it", for: echo)
+        s.update(ocr: nil, title: nil, tags: "viaggio, travel", embedding: nil, lang: "it", for: fine)
+        #expect(Set(s.ftsSearch("luoghi", limit: 10)) == [dirty, echo])
+        #expect(s.cleanTags() == 2)
+        #expect(s.ftsSearch("luoghi", limit: 10).isEmpty)
+        #expect(s.ftsSearch("spesa", limit: 10) == [dirty])
+        #expect(s.get(dirty)?.tags == "spesa, milk")
+        #expect(s.get(echo)?.tags == nil)
+        #expect(s.get(fine)?.tags == "viaggio, travel")
+        #expect(s.cleanTags() == 0) // la seconda volta non c'è più nulla da fare
+    }
+
     @Test func corpusOmitsHeavyFieldsButGetHasThem() throws {
         let s = try Store(directory: tempDir())
         var it = textItem("rich", kind: .richText); it.rtf = Data([1, 2, 3]); it.html = "<b>rich</b>"

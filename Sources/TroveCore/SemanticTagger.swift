@@ -11,13 +11,19 @@ public enum SemanticTagger {
     /// Una richiesta per lingua, con l'istruzione scritta nella lingua voluta: chiedendo "metà e metà" (o "English only"
     /// su un testo italiano) il modello risponde nella lingua del testo, e tag e query in lingue diverse non si incontrano.
     static let tagIT = """
-    Indicizzi appunti per la ricerca. Rispondi SOLO con 10 parole chiave italiane minuscole separate da virgola: \
-    argomento, sinonimi, professioni, luoghi, oggetti e categoria del testo. Solo parole italiane, anche se il testo è in inglese.
+    Traduci il senso del testo in italiano, poi rispondi SOLO con 10 parole chiave italiane minuscole separate da virgola \
+    (di cosa parla, parole simili, chi e dove riguarda). Ogni parola chiave deve essere una parola italiana, anche se il testo è in inglese.
     """
     static let tagEN = """
     Translate the meaning of the text into English, then reply ONLY with 10 comma-separated lowercase English keywords \
     (topic, synonyms, professions, places, objects, category). Every keyword must be an English word, even if the text is Italian.
     """
+    /// Parole dell'istruzione italiana di prima, che il modello ripeteva come tag in quasi tre risposte su quattro. Non sono mai
+    /// tag: `clean` le toglie da quelli nuovi e `Store.cleanTags` da quelli già salvati.
+    static let promptWords: Set<String> = ["argomento", "sinonimi", "professioni", "luoghi", "oggetti", "categoria", "categoria del testo"]
+
+    static func clean(_ tags: [String]) -> [String] { tags.filter { !promptWords.contains($0) } }
+
     /// Una sola richiesta (il modello è lento e non accetta richieste concorrenti): righe etichettate it/en,
     /// così non scivola tutto nella lingua della query.
     static let expand = """
@@ -32,7 +38,7 @@ public enum SemanticTagger {
         // in sequenza: il modello on-device rifiuta richieste concorrenti
         let it = await ask(instructions: tagIT, prompt: t)
         let en = await ask(instructions: tagEN, prompt: t)
-        return unique(it + en)
+        return clean(unique(it + en))
     }
 
     public static func expand(query: String) async -> [String] {

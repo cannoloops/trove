@@ -98,6 +98,36 @@ public final class Store: @unchecked Sendable {
         }
     }
 
+    /// Toglie dai tag già salvati le parole dell'istruzione (`SemanticTagger.promptWords`) e riallinea l'indice di ricerca.
+    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale:
+    /// riscrivere l'indice costa qualche millisecondo a elemento, quindi lavora a blocchi e tra un blocco e l'altro lascia passare le copie.
+    @discardableResult
+    public func cleanTags() -> Int {
+        let dirty: [(Int64, String?)] = lock.withLock {
+            guard let st = try? prepare("SELECT id, tags FROM items WHERE tags IS NOT NULL") else { return [] }
+            defer { sqlite3_finalize(st) }
+            var out: [(Int64, String?)] = []
+            while sqlite3_step(st) == SQLITE_ROW {
+                let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
+                if new.count != old.count { out.append((sqlite3_column_int64(st, 0), new.isEmpty ? nil : new.joined(separator: ", "))) }
+            }
+            return out
+        }
+        for start in stride(from: 0, to: dirty.count, by: 200) {
+            lock.withLock {
+                run("BEGIN")
+                for (id, tags) in dirty[start..<min(start + 200, dirty.count)] {
+                    guard let up = try? prepare("UPDATE items SET tags=? WHERE id=?") else { continue }
+                    bind(up, 1, tags); sqlite3_bind_int64(up, 2, id)
+                    sqlite3_step(up); sqlite3_finalize(up)
+                    reindex(id)
+                }
+                run("COMMIT")
+            }
+        }
+        return dirty.count
+    }
+
     public func deleteAll() {
         lock.withLock {
             run("DELETE FROM items"); run("DELETE FROM fts")
