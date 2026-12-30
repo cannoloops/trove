@@ -53,7 +53,7 @@ final class SettingsModel: ObservableObject {
             guard let self else { return e }
             if e.keyCode == 53 { self.stopRecording(); return nil } // esc annulla
             guard let c = HotKey.Combo(event: e) else { self.hotKeyError = String(localized: "Combina un tasto con ⌘ ⌥ o ⌃."); return nil }
-            if self.onCombo(c) { self.combo = c; c.save() } else { self.hotKeyError = String(localized: "\(c.display) è già usata da un’altra app.") }
+            if self.onCombo(c) { self.combo = c; c.save() } else { self.hotKeyError = String(localized: "Non è stato possibile registrare \(c.display).") }
             self.stopRecording()
             return nil
         }

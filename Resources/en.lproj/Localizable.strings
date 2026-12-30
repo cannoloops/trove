@@ -73,7 +73,7 @@
 "Impossibile modificare l’apertura al login: %@" = "Can’t change launch at login: %@";
 "Consenti Trove in Impostazioni di Sistema › Generali › Elementi login ed estensioni." = "Approve Trove in System Settings › General › Login Items & Extensions.";
 "Combina un tasto con ⌘ ⌥ o ⌃." = "Use at least ⌘, ⌥ or ⌃ together with a key.";
-"%@ è già usata da un’altra app." = "%@ is already used by another app.";
+"Non è stato possibile registrare %@." = "Couldn’t register %@.";
 "Generale" = "General";
 "Apri Trove" = "Open Trove";
 "Premi la nuova scorciatoia…" = "Press the new shortcut…";
