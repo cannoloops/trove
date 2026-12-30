@@ -143,6 +143,7 @@ struct PanelView: View {
                          width: edge.isVertical ? PanelController.sideWidth - 40 : CardView.size.width,
                      height: edge.isVertical ? 168 : CardView.size.height)
                     .id(item.id)
+                    .accessibilityAction { actions.paste(item, .normal) }
                     .onTapGesture(count: 2) { actions.paste(item, .normal) }
                     .simultaneousGesture(TapGesture().onEnded { model.selection = i })
                     .popover(isPresented: Binding(get: { model.previewing && i == model.selection },

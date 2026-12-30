@@ -30,7 +30,7 @@ struct CardView: View {
             .strokeBorder(Color.trove, lineWidth: 2).padding(-3).opacity(selected ? 1 : 0))
         .animation(.easeOut(duration: 0.12), value: selected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String(item.text.prefix(80)))")
+        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String(Flags.of(item).shown.prefix(80)))") // come la card: segreti mascherati
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

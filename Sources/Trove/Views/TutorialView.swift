@@ -93,7 +93,7 @@ struct TutorialView: View {
     private var footer: some View {
         HStack {
             Button("Salta", action: onDone).buttonStyle(.plain).foregroundStyle(.secondary)
-                .keyboardShortcut(.cancelAction).opacity(last ? 0 : 1)
+                .keyboardShortcut(.cancelAction).opacity(last ? 0 : 1).accessibilityHidden(last)
             Spacer()
             if page > 0 { Button("Indietro") { go(page - 1) }.keyboardShortcut(.leftArrow, modifiers: []) }
             Button(last ? "Inizia" : "Avanti") { last ? onDone() : go(page + 1) }

@@ -30,6 +30,8 @@ enum Toast {
         p.contentView = host
         if let vf = NSScreen.main?.visibleFrame { p.setFrameOrigin(NSPoint(x: vf.midX - size.width / 2, y: vf.minY + 40)) }
         p.orderFrontRegardless()
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: "\(title). \(detail)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         panel = p
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if panel === p { p.orderOut(nil); panel = nil } }
     }
