@@ -82,8 +82,10 @@ final class AppModel: ObservableObject {
         searchTask?.cancel()
         searchTask = Task { [weak self] in
             // funzione nonisolated: gira fuori dal main thread ma eredita la cancellazione di questo task
-            let r = await Self.search(q, store: store, corpus: corpus, expansions: expansions)
+            var r = await Self.search(q, store: store, corpus: corpus, expansions: expansions)
             guard !Task.isCancelled, let self else { return }
+            // la ricerca è partita con il corpus di prima: un elemento eliminato nel frattempo non deve tornare in elenco
+            if let hidden = self.pendingDelete?.item.id { r.removeAll { $0.id == hidden } }
             do {
                 let keep = keepSelection ? self.selected?.id : nil
                 self.results = r

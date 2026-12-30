@@ -81,4 +81,15 @@ import TroveCore
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.results.isEmpty)
     }
+
+    /// ⌘⌫ mentre una ricerca è in corso: il risultato che arriva dopo non deve riportare l'elemento in elenco.
+    @Test func searchInFlightDoesNotBringBackDeleted() async throws {
+        let (model, item) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        try await wait { model.totalCount == 1 }
+        model.query = "ritrovare" // parte la ricerca, con il corpus che contiene ancora l'elemento
+        model.delete(item)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.results.isEmpty)
+    }
 }
