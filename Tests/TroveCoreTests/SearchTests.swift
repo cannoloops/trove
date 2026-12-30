@@ -118,6 +118,19 @@ import Testing
         #expect(Search.run(Query.parse("oggi", now: now), store: s).map(\.text) == ["copiato oggi"])
     }
 
+    /// Tra virgolette le parole dei filtri sono testo: si cerca la frase esatta.
+    @Test func quotesProtectFilterWords() throws {
+        let q = Query.parse("\"meet today at noon\"")
+        #expect(q.text == "\"meet today at noon\"")
+        #expect(q.since == nil)
+        let mixed = Query.parse("type:link \"app: oggi\" ieri")
+        #expect(mixed.kinds == [.link] && mixed.app == nil && mixed.text == "\"app: oggi\"" && mixed.until != nil)
+        let s = try Store(directory: tempDir())
+        try s.insert(textItem("let's meet today at noon", at: Date().addingTimeInterval(-40 * 86400)))
+        try s.insert(textItem("meet me at noon"))
+        #expect(Search.run(Query.parse("\"meet today at noon\""), store: s).map(\.text) == ["let's meet today at noon"])
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))

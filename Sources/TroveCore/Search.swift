@@ -20,12 +20,19 @@ public struct Query: Equatable {
     ]
 
     /// Filtri inline: `type:`/`tipo:`, `app:`, `oggi`/`today`, `ieri`/`yesterday`, `settimana`/`week`, `mese`/`month`.
+    /// Tra virgolette restano testo: `"meet today at noon"`.
     public static func parse(_ raw: String, now: Date = Date()) -> Query {
         var q = Query()
         var words: [String] = [], literal: [String] = []
         let cal = Calendar.current
+        var quoted = false // dentro "…" le parole dei filtri sono testo
         for w in raw.split(whereSeparator: \.isWhitespace).map(String.init) {
             let l = w.lowercased()
+            if quoted || w.hasPrefix("\"") {
+                quoted = !(w.hasSuffix("\"") && (quoted || w.count > 1))
+                words.append(w); literal.append(w)
+                continue
+            }
             if let v = l.split(separator: ":", maxSplits: 1).last, l.hasPrefix("type:") || l.hasPrefix("tipo:"),
                let k = kindWords[String(v)] {
                 q.kinds.insert(k)
