@@ -52,7 +52,7 @@ Trove has no account, no server and no analytics. Text recognition and the seman
 - `~/Library/Application Support/Trove`: database and images
 - `~/Library/Caches/io.github.cannoloops.trove`: temporary files for pasting images as paths
 
-Trove only goes online to check for updates (GitHub Releases). If you turn them on, Google Drive syncs the backup folder and **Settings › History › Show titles of copied links** opens copied links to read their titles. Links with `?…` parameters or credentials are never opened.
+Trove only goes online to check for updates (GitHub Releases). If you turn them on, Google Drive syncs the backup folder and **Settings › History › Show titles of copied links** opens copied links to read their titles. Links with `?…` parameters, a `#…` fragment, credentials or what looks like a token or ID in the path are never opened.
 
 Images pasted into a terminal are copied to the cache folder above and deleted after 24 hours, when the item is deleted, or when you clear the history.
 
