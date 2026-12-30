@@ -197,6 +197,9 @@ struct PanelView: View {
         if model.totalCount == 0 {
             ContentUnavailableView("Nessun elemento", systemImage: "clipboard",
                                    description: Text("Copia qualcosa con ⌘C: comparirà qui."))
+        } else if model.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            ContentUnavailableView("Nessun elemento di questo tipo", systemImage: "line.3.horizontal.decrease.circle",
+                                   description: Text("Scegli «Tutto» per vedere l’intera cronologia."))
         } else {
             ContentUnavailableView("Nessun risultato per “\(model.query)”", systemImage: "magnifyingglass",
                                    description: Text("La ricerca considera il testo, anche nelle immagini, e il significato. Prova altre parole o rimuovi i filtri."))
