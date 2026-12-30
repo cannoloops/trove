@@ -53,6 +53,17 @@ import Testing
         #expect(Date().timeIntervalSince(t) < 1)
     }
 
+    /// Frase tra virgolette, refusi e accenti si trovano anche in fondo a un testo lungo.
+    @Test func findsMatchesDeepInLongText() throws {
+        let s = try Store(directory: tempDir())
+        try s.insert(textItem(String(repeating: "lorem ipsum dolor ", count: 300) + "ago nel pagliaio perché")) // ~5400 caratteri
+        try s.insert(textItem(String(repeating: "lorem ipsum dolor ", count: 2000) + "tesoro in soffitta"))     // ~36000 caratteri
+        for q in ["\"ago nel pagliaio\"", "pagliaio", "pagliao", "perche", "\"tesoro in soffitta\"", "soffitta"] {
+            #expect(Search.run(Query.parse(q), store: s).count == 1, "query \(q)")
+        }
+        #expect(Search.run(Query.parse("\"ago nel fienile\""), store: s).isEmpty)
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))

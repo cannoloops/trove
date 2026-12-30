@@ -74,11 +74,19 @@ public enum Search {
         var scored: [(ClipItem, tier: Int, score: Double)] = []
         for (n, it) in items.enumerated() {
             if n % 256 == 0, Task.isCancelled { return [] } // una nuova digitazione ha superato questa ricerca
-            // ponytail: frase esatta cercata nei primi 4000 caratteri; oltre, il match FTS la porta al livello 1
-            let (hasPhrase, fz) = normalized(it).withUnsafeBufferPointer { norm in
+            // ponytail: refusi e frase cercati nei primi `normLimit` caratteri; oltre, la parola esatta la trova l'FTS (livello 1)
+            let (inNorm, fz) = normalized(it).withUnsafeBufferPointer { norm in
                 (contains(norm, phrase), exactOnly ? 0 : fuzzyScore(tokens, in: norm))
             }
-            if exactOnly { if hasPhrase { scored.append((it, 0, 0)) }; continue }
+            var hasPhrase = inNorm
+            if exactOnly {
+                // testo più lungo del limite: l'FTS dice se le parole ci sono, e solo allora si normalizza tutto
+                if !hasPhrase, fts.contains(it.id), it.searchableText.utf8.count > normLimit {
+                    hasPhrase = normalize(it.searchableText).contains(normalize(text))
+                }
+                if hasPhrase { scored.append((it, 0, 0)) }
+                continue
+            }
             var s = 0.0
             if fts.contains(it.id) { s += 1 }
             s += fz * 0.8
@@ -101,7 +109,8 @@ public enum Search {
     }
 
     // Il testo normalizzato (UTF-8, parole separate da uno spazio) si calcola una volta per elemento, non a ogni tasto.
-    // ponytail: cache in memoria per id, fino a 4000 caratteri a elemento; svuotata quando supera 100k voci.
+    // ponytail: cache in memoria per id, fino a `normLimit` caratteri a elemento; svuotata quando supera 100k voci.
+    static let normLimit = 20_000
     nonisolated(unsafe) private static var cache: [Int64: (key: Int, norm: ContiguousArray<UInt8>)] = [:]
     private static let cacheLock = NSLock()
 
@@ -110,7 +119,7 @@ public enum Search {
         h.combine(it.hash); h.combine(it.ocr); h.combine(it.title); h.combine(it.tags); h.combine(it.filePaths); h.combine(it.sourceApp)
         let key = h.finalize()
         if let c = cacheLock.withLock({ cache[it.id] }), c.key == key { return c.norm }
-        let norm = ContiguousArray(normalize(String(it.searchableText.prefix(4000)) + " " + (it.sourceApp ?? "")).utf8)
+        let norm = ContiguousArray(normalize(String(it.searchableText.prefix(normLimit)) + " " + (it.sourceApp ?? "")).utf8)
         cacheLock.withLock {
             if cache.count > 100_000 { cache.removeAll() }
             cache[it.id] = (key, norm)
