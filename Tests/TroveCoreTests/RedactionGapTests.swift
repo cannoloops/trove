@@ -254,6 +254,11 @@ import Testing
             #expect(Secrets.redact(s).found.map(\.value) == [v], "\(s)")
         }
         #expect(Secrets.redact("PASSWORD=`hunter22`").text == "PASSWORD=`<PASSWORD_1>`")
+        // due o tre backtick, e backtick dentro un valore tra virgolette
+        #expect(Secrets.redact("password: ``hunter22``").text == "password: ``<PASSWORD_1>``")
+        #expect(Secrets.redact("password: ```hunter22```").text == "password: ```<PASSWORD_1>```")
+        #expect(Secrets.redact("password: 'hun`ter22'").text == "password: '<PASSWORD_1>'")
+        #expect(kinds("password: '`tick-pw-12345'") == ["PASSWORD"])
         for s in ["DB_PASSWORD=`cat /run/secret`", "PASSWORD=`cat pw.txt`", "API_KEY=`changeme`", "le variabili `…_PASSWORD=`/`…_TOKEN=`/`…_API_KEY=`"] { #expect(kinds(s) == [], "\(s)") }
     }
 

@@ -46,7 +46,8 @@ public enum Secrets {
         ("PASSWORD", #"(?:\#(envKeys))["']?[ \t]*[=:][ \t]*([^\s"']{3,}[^\s"'),;\]}>`.])"#, 1),
         // chiavi JSON/YAML in qualsiasi forma (`"db_password"`, `apiKey`, `$config['password']`) con valore senza spazi tra virgolette,
         // anche tipografiche, o tra backtick (codice in linea del markdown)
-        ("PASSWORD", #"(?i)(?:\#(keys))["']?\]?[ \t]*[:=][ \t]*["'`“‘]([^"'`“”‘’\s]{4,})["'`”’]"#, 1),
+        ("PASSWORD", #"(?i)(?:\#(keys))["']?\]?[ \t]*[:=][ \t]*["'“‘]([^"'“”‘’\s]{4,})["'”’]"#, 1),
+        ("PASSWORD", #"(?i)(?:\#(keys))["']?\]?[ \t]*[:=][ \t]*`([^`\s]{4,})`"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
         // Prima della regola a riga intera, che altrimenti prenderebbe anche `&x=1`. Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
@@ -126,7 +127,8 @@ public enum Secrets {
                 if kind == "PASSWORD" || kind == "TOKEN", ns.character(at: r.location) == 96 { // `
                     if isCommand(ns, value: r) { continue }
                     // si maschera il contenuto, non i backtick
-                    r = NSRange(location: r.location + 1, length: r.length - (r.length > 1 && ns.character(at: NSMaxRange(r) - 1) == 96 ? 2 : 1))
+                    while r.length > 0, ns.character(at: r.location) == 96 { r = NSRange(location: r.location + 1, length: r.length - 1) }
+                    while r.length > 0, ns.character(at: NSMaxRange(r) - 1) == 96 { r.length -= 1 }
                     // un altro backtick in mezzo: sono più frammenti di codice in fila (`…_TOKEN=`/`…_API_KEY=`), non un valore
                     guard r.length > 0, !ns.substring(with: r).contains("`") else { continue }
                 }
