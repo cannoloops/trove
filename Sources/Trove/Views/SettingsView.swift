@@ -161,6 +161,8 @@ struct SettingsView: View {
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in s.trusted = Paster.isTrusted }
+        // registrazione lasciata a metà (finestra chiusa o in secondo piano): il monitor non deve restare a inghiottire i tasti
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in s.stopRecording() }
         .alert("Ripristinare il backup?", isPresented: $confirmRestore) {
             Button("Ripristina e riavvia", role: .destructive, action: s.onRestore)
             Button("Annulla", role: .cancel) {}
