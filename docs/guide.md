@@ -66,7 +66,7 @@ Images pasted into a terminal are copied to the cache folder above and deleted a
 
 **Search by meaning feels weak.** With Apple Intelligence available Trove also tags items by meaning on-device; without it, it falls back to local sentence embeddings only. Settings › History shows which one is active.
 
-**Google Drive for desktop not found.** Trove looks for `~/Library/CloudStorage/GoogleDrive-*`. Make sure Drive is installed and signed in, then reopen Settings.
+**Google Drive for desktop not found.** Trove looks for `~/Library/CloudStorage/GoogleDrive-*`. Make sure Drive is installed and signed in, then quit Trove and open it again.
 
 ## Uninstall
 
