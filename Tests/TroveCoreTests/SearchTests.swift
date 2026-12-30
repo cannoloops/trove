@@ -105,6 +105,19 @@ import Testing
         #expect(Query.parse("riunione mese").since != nil)
     }
 
+    /// Come testo la parola di data deve esserci davvero: niente refusi («oggi»/«ogni») né prefissi («mese»/«messaggio»).
+    @Test func dateWordAsTextMatchesOnlyLiterally() throws {
+        let s = try Store(directory: tempDir())
+        let now = Date(), old = now.addingTimeInterval(-40 * 86400)
+        try s.insert(textItem("ogni fattura va pagata", at: old))
+        try s.insert(textItem("messaggio sulla riunione", at: old))
+        try s.insert(textItem("fattura di oggi pomeriggio", at: old)) // vecchio, ma la parola c'è
+        try s.insert(textItem("fattura enel", at: now))
+        #expect(Search.run(Query.parse("fattura oggi"), store: s).map(\.text) == ["fattura enel", "fattura di oggi pomeriggio"])
+        #expect(Search.run(Query.parse("riunione mese"), store: s).isEmpty)
+        #expect(Search.run(Query.parse("type:link fattura oggi"), store: s).isEmpty) // gli altri filtri valgono anche per il testo
+    }
+
     /// `ieri` è solo ieri: gli elementi di oggi restano fuori.
     @Test func yesterdayHasAnUpperBound() throws {
         let s = try Store(directory: tempDir())

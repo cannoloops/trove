@@ -66,20 +66,22 @@ public struct Query: Equatable {
 public enum Search {
     public static func run(_ q: Query, store: Store, corpus: [ClipItem]? = nil, expansions: [String] = [],
                            limit: Int = 300) -> [ClipItem] {
-        if let literal = q.literal {
-            // prima i risultati con il filtro di data, poi quelli che contengono la parola come testo
-            var filtered = q; filtered.literal = nil
-            var asText = filtered; asText.since = nil; asText.until = nil; asText.text = literal
-            let a = run(filtered, store: store, corpus: corpus, expansions: expansions, limit: limit)
-            let seen = Set(a.map(\.id))
-            return Array((a + run(asText, store: store, corpus: corpus, expansions: expansions, limit: limit).filter { !seen.contains($0.id) }).prefix(limit))
-        }
-        let items = (corpus ?? store.all()).filter { it in
+        let all = corpus ?? store.all()
+        func passes(_ it: ClipItem, dates: Bool) -> Bool {
             (q.kinds.isEmpty || q.kinds.contains(it.kind))
                 && (q.app.map { (it.sourceApp ?? "").localizedCaseInsensitiveContains($0) } ?? true)
-                && (q.since.map { it.createdAt >= $0 } ?? true)
-                && (q.until.map { it.createdAt < $0 } ?? true)
+                && (!dates || (q.since.map { it.createdAt >= $0 } ?? true) && (q.until.map { it.createdAt < $0 } ?? true))
         }
+        if let literal = q.literal {
+            // prima i risultati con il filtro di data; poi, senza filtro di data, solo gli elementi che contengono davvero
+            // tutte le parole (FTS alla lettera: niente refusi né assonanze, e nessuna seconda scansione del corpus)
+            var filtered = q; filtered.literal = nil
+            let a = run(filtered, store: store, corpus: all, expansions: expansions, limit: limit)
+            let seen = Set(a.map(\.id)), hits = Set(store.ftsSearch(literal, limit: 5000))
+            let b = all.filter { hits.contains($0.id) && !seen.contains($0.id) && passes($0, dates: false) }
+            return Array((a + b.sorted { $0.createdAt > $1.createdAt }).prefix(limit))
+        }
+        let items = all.filter { passes($0, dates: true) }
         if Task.isCancelled { return [] }
         var text = q.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // "tra virgolette": solo la frase esatta
