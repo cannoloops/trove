@@ -47,6 +47,34 @@ import Testing
         #expect(Enricher.basis(for: textItem("  lista della spesa\n")) == "lista della spesa")
     }
 
+    /// I tag salvati prima che il testo venisse mascherato possono contenere pezzi di segreti: una volta sola, gli elementi
+    /// con un segreto e dei tag li perdono e tornano in coda di arricchimento. Gli altri non si toccano.
+    @Test func secretItemsLoseOldTagsOnce() throws {
+        let dir = tempDir(), s = try Store(directory: dir)
+        let secret = try s.insert(textItem("https://bob:hunter22@example.com"))
+        let plain = try s.insert(textItem("lista della spesa per sabato"))
+        var shot = textItem("1200×800", kind: .image); shot.hash = "img"
+        let image = try s.insert(shot)
+        s.update(ocr: nil, title: nil, tags: "hunter, sito, link", embedding: [1, 2], lang: "it", for: secret)
+        s.update(ocr: nil, title: nil, tags: "spesa, sabato", embedding: [1, 2], lang: "it", for: plain)
+        s.update(ocr: "export DB_PASSWORD=Tramonto-Viola-42", title: nil, tags: "tramonto, viola", embedding: [1, 2], lang: "it", for: image)
+        #expect(s.pendingEnrichmentIds().isEmpty)
+        #expect(s.cleanTags() == 2)
+        #expect(Set(s.pendingEnrichmentIds()) == [secret, image])
+        #expect(s.get(secret)?.tags == nil && s.get(image)?.tags == nil)
+        #expect(s.ftsSearch("hunter", limit: 5) == [secret]) // il testo resta cercabile, il tag no
+        #expect(s.ftsSearch("tramonto", limit: 5) == [image]) // (qui è l'OCR)
+        #expect(s.ftsSearch("viola", limit: 5) == [image])
+        #expect(s.get(plain)?.tags == "spesa, sabato")
+        // una volta sola: i tag nuovi, nati dal testo mascherato, restano (anche riaprendo l'archivio)
+        s.update(ocr: nil, title: nil, tags: "sito, link", embedding: [1, 2], lang: "it", for: secret)
+        #expect(s.cleanTags() == 0)
+        s.close()
+        let again = try Store(directory: dir)
+        #expect(again.cleanTags() == 0)
+        #expect(again.get(secret)?.tags == "sito, link")
+    }
+
     @Test func pendingEnrichmentIds() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("a"))

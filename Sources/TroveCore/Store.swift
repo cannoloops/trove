@@ -100,7 +100,7 @@ public final class Store: @unchecked Sendable {
     }
 
     /// Toglie dai tag già salvati le parole dell'istruzione (`SemanticTagger.promptWords`) e riallinea l'indice di ricerca.
-    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
+    /// Toglie anche, una volta sola, i tag degli elementi con un segreto. /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
     /// Con la cancellazione sicura dell'indice ogni voce riscritta costa 8–27 ms (minuti su 20.000 elementi): qui la si sospende
     /// e alla fine `rebuild` ricostruisce l'indice da capo, così delle voci vecchie non resta nulla (`optimize` non basta).
     // ponytail: una sola transazione (un'interruzione a metà non lascia residui), durante la quale le copie aspettano;
@@ -108,23 +108,33 @@ public final class Store: @unchecked Sendable {
     @discardableResult
     public func cleanTags() -> Int {
         lock.withLock {
-            guard let st = try? prepare("SELECT id, tags FROM items WHERE tags IS NOT NULL") else { return 0 }
-            var dirty: [(Int64, String?)] = []
+            // Una volta sola (user_version 2): i tag nati dal testo in chiaro possono contenere pezzi di segreti. Gli elementi con
+            // un segreto perdono tag ed embedding e tornano in coda di arricchimento (`pendingEnrichmentIds`), gli altri no.
+            let requeue = scalar("PRAGMA user_version") < 2
+            guard let st = try? prepare("SELECT id, tags, substr(text, 1, 2000), ocr, title FROM items WHERE tags IS NOT NULL") else { return 0 }
+            var dirty: [(id: Int64, tags: String?, again: Bool)] = []
             while sqlite3_step(st) == SQLITE_ROW {
+                let id = sqlite3_column_int64(st, 0)
+                // il modello ha visto solo l'inizio (1.500 caratteri di testo, OCR e titolo in fila): oltre non serve guardare
+                if requeue, Secrets.contains(String([str(st, 2), str(st, 3), str(st, 4)].compactMap { $0 }.joined(separator: "\n").prefix(2000))) {
+                    dirty.append((id, nil, true)); continue
+                }
                 let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
-                if new.count != old.count { dirty.append((sqlite3_column_int64(st, 0), new.isEmpty ? nil : new.joined(separator: ", "))) }
+                if new.count != old.count { dirty.append((id, new.isEmpty ? nil : new.joined(separator: ", "), false)) }
             }
             sqlite3_finalize(st)
-            guard !dirty.isEmpty else { return 0 }
+            guard !dirty.isEmpty else { if requeue { try? exec("PRAGMA user_version=2") }; return 0 }
             try? exec("BEGIN; INSERT INTO fts(fts, rank) VALUES('secure-delete', 0);")
-            for (id, tags) in dirty {
-                guard let up = try? prepare("UPDATE items SET tags=? WHERE id=?") else { continue }
-                bind(up, 1, tags); sqlite3_bind_int64(up, 2, id)
+            for d in dirty {
+                guard let up = try? prepare(d.again ? "UPDATE items SET tags=?, emb=NULL, lang=NULL WHERE id=?" : "UPDATE items SET tags=? WHERE id=?") else { continue }
+                bind(up, 1, d.tags); sqlite3_bind_int64(up, 2, d.id)
                 sqlite3_step(up); sqlite3_finalize(up)
-                reindex(id)
+                reindex(d.id)
             }
             do {
-                try exec("INSERT INTO fts(fts) VALUES('rebuild')"); try exec("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1)"); try exec("COMMIT")
+                try exec("INSERT INTO fts(fts) VALUES('rebuild')"); try exec("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1)")
+                if requeue { try exec("PRAGMA user_version=2") }
+                try exec("COMMIT")
             } catch { try? exec("ROLLBACK"); return 0 } // es. disco pieno: tutto come prima, cancellazione sicura compresa
             return dirty.count
         }
