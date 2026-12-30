@@ -55,6 +55,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Il monitor ha registrato una copia (nuova o di un contenuto già in cronologia).
+    func copied(_ id: Int64) {
+        // ricopiato mentre era in attesa di eliminazione (`insert` riusa l'id): torna un elemento normale, in cima
+        if let p = pendingDelete, p.item.id == id {
+            p.timer.cancel()
+            pendingDelete = nil
+            onPendingDelete(false)
+        }
+        reload()
+    }
+
     private func scheduleSearch() {
         selection = 0
         semanticTask?.cancel()

@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor = ClipboardMonitor(store: store) { [weak self] id, isNew in
             guard let self else { return }
-            model.reload()
+            model.copied(id)
             if isNew { enrich([id]) }
         }
         monitor.start()

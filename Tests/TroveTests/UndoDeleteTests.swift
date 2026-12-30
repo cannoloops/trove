@@ -31,4 +31,26 @@ import TroveCore
         #expect(model.store.get(item.id) == nil)
         #expect(!model.undoDelete())
     }
+
+    private func wait(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    /// Ricopiare lo stesso contenuto nei 5 secondi: `insert` restituisce lo stesso id, che non va più eliminato.
+    @Test func recopyCancelsPendingDelete() async throws {
+        let (model, item) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        try await wait { model.totalCount == 1 }
+        model.delete(item)
+        var toast = true
+        model.onPendingDelete = { toast = $0 }
+        let id = try model.store.insert(ClipItem(kind: .text, text: item.text, hash: item.hash))
+        #expect(id == item.id)
+        model.copied(id)
+        #expect(!toast) // l'avviso «⌘Z annulla» si chiude
+        model.commitDelete(wait: true)
+        #expect(model.store.get(id) != nil)
+        try await wait { model.results.first?.id == id }
+        #expect(model.results.first?.id == id) // di nuovo in cima, come appena copiato
+    }
 }
