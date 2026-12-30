@@ -53,11 +53,11 @@
   .download:hover { filter: brightness(1.06); }
   .req { color: var(--muted); font-size: 14px; }
 
-  /* lo schermo finto: il pannello entra dal bordo sinistro, come nell'app */
+  /* lo schermo finto: il pannello entra dal bordo destro, come nell'app */
   .screen { position: relative; height: 540px; border-radius: 22px; border: 1px solid var(--hairline); background: var(--surface); overflow: hidden; }
-  .screen img { position: absolute; top: 10px; left: 10px; width: 300px; border-radius: 18px;
+  .screen img { position: absolute; top: 10px; right: 10px; width: 300px; border-radius: 18px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, .25); transition: transform .55s cubic-bezier(.2, .9, .3, 1.15), opacity .3s; }
-  .screen.closed img { transform: translateX(-115%); opacity: 0; }
+  .screen.closed img { transform: translateX(115%); opacity: 0; }
   .screen::after { content: ""; position: absolute; inset: auto 0 0 0; height: 90px; background: linear-gradient(transparent, var(--surface)); pointer-events: none; }
   .stage { display: grid; justify-items: center; gap: 22px; }
   .stage .screen { width: 100%; }
@@ -116,7 +116,7 @@
     <div class="screen closed" id="screen">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="screenshots/panel-side-dark.png">
-        <img src="screenshots/panel-side-light.png" alt="The Trove panel open on the left side of the screen, with recent clips">
+        <img src="screenshots/panel-side-light.png" alt="The Trove panel open on the right side of the screen, with recent clips">
       </picture>
     </div>
     <button class="key" id="key" type="button" aria-label="Show the panel again">⇧⌘V</button>
