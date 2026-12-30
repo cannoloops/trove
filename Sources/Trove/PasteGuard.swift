@@ -39,7 +39,8 @@ enum PasteGuard {
     private static func handle(_ e: NSEvent, onWrite: @escaping () -> Void) {
         hide() // un tasto o un clic dopo l'incolla: ⌘Z non annullerebbe più l'incolla
         lastEvent = Date()
-        guard e.type == .keyDown, e.keyCode == 9, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        guard e.type == .keyDown, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+              e.keyCode == HotKey.keyCode(for: "v", fallback: 9),
               Date() > ignoreUntil, Paster.redactForAI,
               // leggere gli appunti dopo il ⌘V di un'altra app fa chiedere il permesso da macOS a ogni incolla
               NSPasteboard.general.accessBehavior == .alwaysAllow,
@@ -68,8 +69,8 @@ enum PasteGuard {
                 pb.setString(r.text, forType: .string) // resta negli appunti: i ⌘V successivi sono già oscurati
                 onWrite()
                 ignoreUntil = Date() + 1
-                key(6) // ⌘Z
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { key(9) } // ⌘V
+                key(HotKey.keyCode(for: "z", fallback: 6)) // ⌘Z
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { key(HotKey.keyCode(for: "v", fallback: 9)) } // ⌘V
             }
         }
     }

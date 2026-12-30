@@ -79,13 +79,15 @@ enum Paster {
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-    /// ⌘V verso l'app in primo piano.
-    static func sendPaste() {
+    /// ⌘V verso l'app in primo piano (`target`).
+    static func sendPaste(target: String?) {
         guard isTrusted else { promptForAccessibility(); return }
-        PasteGuard.ignoreUntil = Date() + 1
+        // in un browser non si sa se la pagina è una chat AI, quindi ↩ incolla l'originale: lì il ⌘V di Trove passa dal
+        // controllo di `PasteGuard` come uno fatto a mano. «Oscura» manda poi ⌘Z e un solo ⌘V, che il controllo ignora.
+        if !(target.map(PasteGuard.browsers.contains) ?? false) { PasteGuard.ignoreUntil = Date() + 1 }
         let src = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
-            let e = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: down) // 9 = V
+            let e = CGEvent(keyboardEventSource: src, virtualKey: HotKey.keyCode(for: "v", fallback: 9), keyDown: down)
             e?.flags = .maskCommand
             e?.post(tap: .cgAnnotatedSessionEventTap)
         }

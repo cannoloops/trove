@@ -59,7 +59,25 @@ final class HotKey {
         }
     }
 
+    /// Codice del tasto che con ⌘ produce `char` nel layout di tastiera (quello corrente se non indicato): ⌘V e ⌘Z si
+    /// mandano e si riconoscono per lettera, non per posizione (su AZERTY il tasto 6 è «w», su Dvorak il 9 è «k»).
+    /// `fallback` (la posizione QWERTY) se il layout non ha la lettera, e comunque se la produce.
+    static func keyCode(for char: String, layout: TISInputSource? = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+                                    fallback: CGKeyCode) -> CGKeyCode {
+        guard let layout, let ptr = TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData) else { return fallback }
+        let data = CFDataGetBytePtr(unsafeBitCast(ptr, to: CFData.self))
+        func produces(_ code: CGKeyCode) -> Bool {
+            var dead: UInt32 = 0, len = 0
+            var chars = [UniChar](repeating: 0, count: 4)
+            UCKeyTranslate(unsafeBitCast(data, to: UnsafePointer<UCKeyboardLayout>.self), code, UInt16(kUCKeyActionDown), UInt32(cmdKey >> 8) & 0xFF,
+                           UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
+            return String(utf16CodeUnits: chars, count: len).lowercased() == char
+        }
+        return produces(fallback) ? fallback : (0...50).first(where: produces) ?? fallback
+    }
+
     private var ref: EventHotKeyRef?
+    private var current: Combo?
     private var nextID: UInt32 = 1
     private var handler: EventHandlerRef?
     private let action: () -> Void
@@ -78,6 +96,8 @@ final class HotKey {
     /// Registra la nuova combinazione; la vecchia viene rilasciata solo se la nuova è andata a buon fine.
     @discardableResult
     func register(_ combo: Combo) -> Bool {
+        // quella già attiva: registrarla due volte dallo stesso processo dà errore
+        if combo == current { return true }
         var newRef: EventHotKeyRef?
         let id = EventHotKeyID(signature: OSType(0x54524F56), id: nextID) // 'TROV'
         nextID += 1
@@ -86,6 +106,7 @@ final class HotKey {
         guard status == noErr else { return false }
         if let ref { UnregisterEventHotKey(ref) }
         ref = newRef
+        current = combo
         return true
     }
 }

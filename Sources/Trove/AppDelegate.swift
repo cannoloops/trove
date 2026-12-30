@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         hotKey = HotKey { [weak self] in self?.panel.toggle() }
         if !hotKey.register(settings.combo) {
-            settings.hotKeyError = String(localized: "\(settings.combo.display) è già usata da un’altra app.")
+            settings.hotKeyError = String(localized: "Non è stato possibile registrare \(settings.combo.display).")
             Toast.show(settings.hotKeyError ?? "", detail: String(localized: "Scegline un’altra nelle Impostazioni, dall’icona di Trove nella barra dei menu."), duration: 6)
         }
         settings.onCombo = { [weak self] c in self?.hotKey.register(c) ?? false }
@@ -120,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                        detail: String(localized: "Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità."))
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Paster.sendPaste() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Paster.sendPaste(target: target) }
         if partial {
             Toast.show(String(localized: "Testo molto lungo: controllato solo il primo milione di caratteri"),
                        detail: String(localized: "Eventuali segreti oltre quel punto non sono stati nascosti."), icon: "lock.fill")
