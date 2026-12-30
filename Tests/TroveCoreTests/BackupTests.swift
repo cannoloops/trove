@@ -16,6 +16,18 @@ import Testing
         #expect(Backup.driveFolder(home: home)?.standardizedFileURL == mine.appendingPathComponent("Trove").standardizedFileURL)
     }
 
+    /// Con più account Google vince quello che ha già la cartella `Trove`; senza, il primo in ordine alfabetico.
+    @Test func prefersAccountThatAlreadyHasBackup() throws {
+        let home = tempDir(), fm = FileManager.default
+        let work = home.appendingPathComponent("Library/CloudStorage/GoogleDrive-lavoro@azienda.com/My Drive")
+        let mine = home.appendingPathComponent("Library/CloudStorage/GoogleDrive-personale@gmail.com/Il mio Drive")
+        try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        try fm.createDirectory(at: mine, withIntermediateDirectories: true)
+        #expect(Backup.driveFolder(home: home)?.standardizedFileURL == work.appendingPathComponent("Trove").standardizedFileURL)
+        try fm.createDirectory(at: mine.appendingPathComponent("Trove"), withIntermediateDirectories: true)
+        #expect(Backup.driveFolder(home: home)?.standardizedFileURL == mine.appendingPathComponent("Trove").standardizedFileURL)
+    }
+
     @Test func backupRoundTrip() throws {
         let dataDir = tempDir(), dest = tempDir()
         let s = try Store(directory: dataDir)

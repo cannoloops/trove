@@ -9,16 +9,18 @@ public enum Backup {
         let fm = FileManager.default
         let cloud = home.appendingPathComponent("Library/CloudStorage")
         guard let accounts = try? fm.contentsOfDirectory(atPath: cloud.path) else { return nil }
+        var folders: [URL] = []
         for acc in accounts.sorted() where acc.hasPrefix("GoogleDrive-") {
             let base = cloud.appendingPathComponent(acc)
             let roots = (try? fm.contentsOfDirectory(atPath: base.path)) ?? []
             // la cartella personale è localizzata ("My Drive", "Il mio Drive"); "Altri computer"/"Other computers" no
             if let mine = roots.first(where: { ["my drive", "il mio drive", "mein drive", "mi unidad", "mon drive"].contains($0.lowercased()) })
                 ?? roots.first(where: { $0.localizedCaseInsensitiveContains("drive") && !$0.hasPrefix(".") }) {
-                return base.appendingPathComponent(mine).appendingPathComponent("Trove")
+                folders.append(base.appendingPathComponent(mine).appendingPathComponent("Trove"))
             }
         }
-        return nil
+        // più account: quello che ha già un backup, così la cronologia non finisce sul Drive sbagliato
+        return folders.first { fm.fileExists(atPath: $0.path) } ?? folders.first
     }
 
     /// Il backup automatico manda la history (segreti compresi) su Google: solo se l'utente l'ha attivato.
