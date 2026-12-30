@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onSettings = { [weak self] in self?.openSettings() }
 
         hotKey = HotKey { [weak self] in self?.panel.toggle() }
-        hotKey.register(settings.combo)
+        if !hotKey.register(settings.combo) {
+            settings.hotKeyError = String(localized: "\(settings.combo.display) è già usata da un’altra app.")
+            Toast.show(settings.hotKeyError ?? "", detail: String(localized: "Scegline un’altra nelle Impostazioni, dall’icona di Trove nella barra dei menu."), duration: 6)
+        }
         settings.onCombo = { [weak self] c in self?.hotKey.register(c) ?? false }
         settings.onBackup = { [weak self] in self?.backupNow(manual: true) }
         settings.onRestore = { [weak self] in self?.restore() }
