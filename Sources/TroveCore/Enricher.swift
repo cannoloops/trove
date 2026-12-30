@@ -22,12 +22,17 @@ public enum Enricher {
         var full = item
         full.ocr = ocr ?? item.ocr
         full.title = title ?? item.title
-        let basis = [full.text, full.ocr ?? "", full.title ?? ""].joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let basis = basis(for: full)
         let tags = basis.count >= 3 ? await SemanticTagger.keywords(for: basis) : []
         let emb = Embedder.embed(basis)
         store.update(ocr: ocr, title: title, tags: tags.isEmpty ? nil : tags.joined(separator: ", "),
                      embedding: emb?.vec, lang: lang(embedded: emb?.lang, basis: basis, ocrFailed: ocrFailed), for: item.id)
+    }
+
+    /// Testo da cui nascono tag ed embedding, con i segreti mascherati: i tag si vedono in chiaro nel pannello e finiscono
+    /// nell'indice di ricerca e nel backup (da `https://bob:hunter22@example.com` il modello tirava fuori «hunter»).
+    static func basis(for item: ClipItem) -> String {
+        Secrets.redact([item.text, item.ocr ?? "", item.title ?? ""].joined(separator: "\n")).text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Lingua da salvare. Vuota = arricchito, senza embedding: l'elemento non torna in coda. `nil` = da riprovare al prossimo

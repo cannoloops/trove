@@ -36,6 +36,17 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: dest.appendingPathComponent("trove.sqlite.tmp").path))
     }
 
+    /// Tag ed embedding nascono dal testo mascherato: finiscono in chiaro nel pannello, nell'indice e nel backup.
+    @Test func tagsAndEmbeddingNeverSeeSecrets() {
+        var it = textItem("https://bob:hunter22@example.com")
+        it.ocr = "export DB_PASSWORD=Tramonto-Viola-42"
+        it.title = "Pannello di amministrazione"
+        let basis = Enricher.basis(for: it)
+        #expect(!basis.contains("hunter22") && !basis.contains("Tramonto"))
+        #expect(basis.contains("example.com") && basis.contains("Pannello di amministrazione")) // il resto serve alla ricerca
+        #expect(Enricher.basis(for: textItem("  lista della spesa\n")) == "lista della spesa")
+    }
+
     @Test func pendingEnrichmentIds() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("a"))
