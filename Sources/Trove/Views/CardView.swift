@@ -30,7 +30,7 @@ struct CardView: View {
             .strokeBorder(Color.trove, lineWidth: 2).padding(-3).opacity(selected ? 1 : 0))
         .animation(.easeOut(duration: 0.12), value: selected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String(item.text.prefix(80)))")
+        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String(Flags.of(item).shown.prefix(80)))") // come la card: segreti mascherati
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -91,7 +91,8 @@ enum Flags {
         let lang = CodeStyle.language(of: shown)
         let size = lang.map { _ in String(localized: "\(it.text.split(separator: "\n", omittingEmptySubsequences: false).count) righe") }
             ?? String(localized: "\(it.text.count) car.")
-        let c = Info(secret: secret, dirty: dirty, shown: shown, lang: lang, size: size)
+        // in cache solo ciò che la card può mostrare (500 caratteri di prosa o 11 righe di codice)
+        let c = Info(secret: secret, dirty: dirty, shown: String(shown.prefix(2000)), lang: lang, size: size)
         cache[key] = c
         return c
     }
@@ -177,7 +178,7 @@ struct ItemBody: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(item.filePaths.prefix(compact ? 3 : 50), id: \.self) { p in
                 HStack(spacing: 8) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: p)).resizable().frame(width: compact ? 34 : 28, height: compact ? 34 : 28)
+                    Image(nsImage: AppIcons.fileIcon(p)).resizable().frame(width: compact ? 34 : 28, height: compact ? 34 : 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text((p as NSString).lastPathComponent).font(Theme.ui(12, .medium)).foregroundStyle(.primary)
                         Text((p as NSString).deletingLastPathComponent).font(Theme.mono(9.5)).foregroundStyle(.secondary)
@@ -344,14 +345,23 @@ enum Thumbnails {
 }
 
 enum AppIcons {
-    nonisolated(unsafe) private static var icons: [String: NSImage] = [:]
+    // ponytail: anche le app non trovate restano in cache (nil) fino al riavvio, per non interrogare Launch Services a ogni render
+    nonisolated(unsafe) private static var icons: [String: NSImage?] = [:]
+    nonisolated(unsafe) private static let files = NSCache<NSString, NSImage>()
 
     @MainActor static func icon(for bundle: String?) -> NSImage? {
         guard let bundle else { return nil }
         if let i = icons[bundle] { return i }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return nil }
-        let i = NSWorkspace.shared.icon(forFile: url.path)
-        icons[bundle] = i
+        let i = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).map { NSWorkspace.shared.icon(forFile: $0.path) }
+        icons.updateValue(i, forKey: bundle)
+        return i
+    }
+
+    /// Icona di un file copiato: letta dal disco una volta sola, non a ogni render.
+    @MainActor static func fileIcon(_ path: String) -> NSImage {
+        if let i = files.object(forKey: path as NSString) { return i }
+        let i = NSWorkspace.shared.icon(forFile: path)
+        files.setObject(i, forKey: path as NSString)
         return i
     }
 }

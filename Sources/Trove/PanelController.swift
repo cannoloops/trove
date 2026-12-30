@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import TroveCore
 
@@ -22,6 +23,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     let panel: KeyPanel
     private let model: AppModel
     private var keyMonitor: Any?
+    private var previewSub: AnyCancellable?
+    private var outsideClick: Any?
     var onPaste: (ClipItem, PasteMode) -> Void = { _, _ in }
     var onCopy: (ClipItem) -> Void = { _ in }
     var onSettings: () -> Void = {}
@@ -49,6 +52,17 @@ final class PanelController: NSObject, NSWindowDelegate {
             settings: { [weak self] in self?.onSettings() })))
         glass.contentView = host
         panel.contentView = glass
+
+        // con l'anteprima aperta windowDidResignKey non chiude: un clic in un'altra app lascerebbe il pannello
+        // a schermo senza tastiera. Il monitor globale vede solo i clic fuori da Trove e vive quanto l'anteprima.
+        previewSub = model.$previewing.removeDuplicates().sink { [weak self] on in
+            guard let self else { return }
+            if let m = self.outsideClick { NSEvent.removeMonitor(m); self.outsideClick = nil }
+            guard on else { return }
+            self.outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -124,12 +138,19 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         default: break
         }
+        if f.contains(.command), let n = Self.digit(keyCode: e.keyCode), model.results.count >= n {
+            onPaste(model.results[n - 1], f.contains(.shift) ? .plain : .normal); return true
+        }
         if f.contains(.command), let c = e.charactersIgnoringModifiers {
-            if let n = Int(c), (1...9).contains(n), model.results.count >= n { onPaste(model.results[n - 1], f.contains(.shift) ? .plain : .normal); return true }
             if c == "c", let it = model.selected, !(panel.firstResponder is NSTextView && hasTextSelection) { onCopy(it); return true }
             if c == "," { onSettings(); return true }
         }
         return false
+    }
+
+    /// Cifra 1…9 dal codice fisico del tasto (fila dei numeri o tastierino): con ⇧ i caratteri diventano «!», «"»…
+    nonisolated static func digit(keyCode: UInt16) -> Int? {
+        ([18, 19, 20, 21, 23, 22, 26, 28, 25].firstIndex(of: keyCode) ?? [83, 84, 85, 86, 87, 88, 89, 91, 92].firstIndex(of: keyCode)).map { $0 + 1 }
     }
 
     private var hasTextSelection: Bool { ((panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0) > 0 }

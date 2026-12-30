@@ -70,7 +70,7 @@ struct TutorialView: View {
         case 1: "Usa \(PanelEdge.current.isVertical ? "↑ ↓" : "← →") per scegliere e ↩ per incollare nell’app che stavi usando. ⇧↩ incolla solo il testo (per un’immagine, quello riconosciuto); ⌘1…⌘9 incollano i primi risultati. In Impostazioni puoi scegliere da quale lato compare il pannello."
         case 2: "Cerca per parole, per significato e nel testo delle immagini, tutto sul Mac. Restringi i risultati con filtri come tipo:immagine, app:Safari o oggi."
         case 3: "Rimuove i residui del terminale e sostituisce chiavi API, password, numeri di carta, IBAN, codici fiscali, indirizzi email e numeri di telefono con segnaposto come <OPENAI_KEY_1>."
-        default: "Quando incolli con Trove in ChatGPT, Claude, Perplexity o Gemini, i segreti vengono oscurati automaticamente. Con ⌘V, anche nel browser, Trove ti chiede se oscurarli. In un terminale, un’immagine diventa il percorso del file."
+        default: "Quando incolli con Trove in ChatGPT, Codex, Claude, Perplexity o Gemini, i segreti vengono oscurati automaticamente. Con ⌘V, anche nel browser, Trove ti chiede se oscurarli. In un terminale, un’immagine diventa il percorso del file."
         }
     }
 
@@ -93,7 +93,7 @@ struct TutorialView: View {
     private var footer: some View {
         HStack {
             Button("Salta", action: onDone).buttonStyle(.plain).foregroundStyle(.secondary)
-                .keyboardShortcut(.cancelAction).opacity(last ? 0 : 1)
+                .keyboardShortcut(.cancelAction).opacity(last ? 0 : 1).accessibilityHidden(last)
             Spacer()
             if page > 0 { Button("Indietro") { go(page - 1) }.keyboardShortcut(.leftArrow, modifiers: []) }
             Button(last ? "Inizia" : "Avanti") { last ? onDone() : go(page + 1) }

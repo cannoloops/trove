@@ -12,7 +12,7 @@ struct PanelView: View {
     let actions: PanelActions
     @FocusState private var searchFocused: Bool
     @Namespace private var filterNS
-    @AppStorage("panelEdge") private var edge = PanelEdge.left
+    @AppStorage("panelEdge") private var edge = PanelEdge.right // lo stesso predefinito di PanelEdge.current
 
     private let filters: [(String, ClipKind?)] = [
         (String(localized: "Tutto"), nil), (String(localized: "Testo"), .text), (String(localized: "Formattato"), .richText), (String(localized: "Link"), .link),
@@ -37,13 +37,15 @@ struct PanelView: View {
             VStack(spacing: 8) {
                 HStack { logo; Spacer(); countAndSettings }
                 searchField
-                ScrollView(.horizontal, showsIndicators: false) { filterBar }
+                // due righe: in 320 pt sette filtri non stanno in una, e uno scorrimento orizzontale senza indizi li nasconde
+                VStack(alignment: .leading, spacing: 2) { filterBar(filters.prefix(4)); filterBar(filters.suffix(3)) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
             HStack(spacing: 12) {
                 logo
                 searchField.frame(maxWidth: 480)
-                filterBar
+                filterBar(filters[...])
                 Spacer()
                 countAndSettings
             }
@@ -58,7 +60,8 @@ struct PanelView: View {
     private var searchField: some View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Cerca  ·  tipo:immagine  app:Safari  oggi", text: $model.query)
+                // nel pannello laterale gli esempi di filtro non ci stanno
+                TextField(edge.isVertical ? "Cerca" : "Cerca  ·  tipo:immagine  app:Safari  oggi" as LocalizedStringKey, text: $model.query)
                     .textFieldStyle(.plain)
                     .font(Theme.ui(14))
                     .focused($searchFocused)
@@ -98,7 +101,7 @@ struct PanelView: View {
     }
 
     /// Filtri a capsula senza cornice né divisori: il fondo della selezione scorre tra le voci.
-    private var filterBar: some View {
+    private func filterBar(_ filters: ArraySlice<(String, ClipKind?)>) -> some View {
         HStack(spacing: 2) {
             ForEach(filters, id: \.0) { name, kind in
                 let on = model.kindFilter == kind
@@ -143,6 +146,7 @@ struct PanelView: View {
                          width: edge.isVertical ? PanelController.sideWidth - 40 : CardView.size.width,
                      height: edge.isVertical ? 168 : CardView.size.height)
                     .id(item.id)
+                    .accessibilityAction { actions.paste(item, .normal) }
                     .onTapGesture(count: 2) { actions.paste(item, .normal) }
                     .simultaneousGesture(TapGesture().onEnded { model.selection = i })
                     .popover(isPresented: Binding(get: { model.previewing && i == model.selection },
@@ -196,6 +200,9 @@ struct PanelView: View {
         if model.totalCount == 0 {
             ContentUnavailableView("Nessun elemento", systemImage: "clipboard",
                                    description: Text("Copia qualcosa con ⌘C: comparirà qui."))
+        } else if model.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            ContentUnavailableView("Nessun elemento di questo tipo", systemImage: "line.3.horizontal.decrease.circle",
+                                   description: Text("Scegli «Tutto» per vedere l’intera cronologia."))
         } else {
             ContentUnavailableView("Nessun risultato per “\(model.query)”", systemImage: "magnifyingglass",
                                    description: Text("La ricerca considera il testo, anche nelle immagini, e il significato. Prova altre parole o rimuovi i filtri."))

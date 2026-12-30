@@ -6,19 +6,23 @@ import SwiftUI
 enum Toast {
     private static var panel: NSPanel?
 
-    static func show(_ title: String, detail: String) {
-        panel?.orderOut(nil)
-        let view = VStack(alignment: .leading, spacing: 3) {
-            Label(title, systemImage: "lock.fill").font(Theme.ui(13, .semibold)).foregroundStyle(Color.trove)
+    static func view(_ title: String, detail: String, icon: String = "info.circle") -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(title, systemImage: icon).font(Theme.ui(13, .semibold)).foregroundStyle(Color.trove)
             Text(detail).font(Theme.ui(11)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 16).padding(.vertical, 11)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .padding(12) // spazio per l'ombra del vetro
-        let host = NSHostingView(rootView: view)
+    }
+
+    /// `icon`: il lucchetto solo per gli avvisi sui segreti.
+    static func show(_ title: String, detail: String, icon: String = "info.circle") {
+        panel?.orderOut(nil)
+        let host = NSHostingView(rootView: view(title, detail: detail, icon: icon))
         let size = host.fittingSize
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-        p.level = .statusBar
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1) // sopra il pannello, che in basso lo coprirebbe
         p.isOpaque = false
         p.backgroundColor = .clear
         p.ignoresMouseEvents = true
@@ -26,6 +30,8 @@ enum Toast {
         p.contentView = host
         if let vf = NSScreen.main?.visibleFrame { p.setFrameOrigin(NSPoint(x: vf.midX - size.width / 2, y: vf.minY + 40)) }
         p.orderFrontRegardless()
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: "\(title). \(detail)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         panel = p
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if panel === p { p.orderOut(nil); panel = nil } }
     }

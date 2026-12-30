@@ -20,7 +20,7 @@ final class SettingsModel: ObservableObject {
     @Published var backupStatus: String?
     @Published var lastBackup: Date?
     @Published var trusted = Paster.isTrusted
-    let driveFolder = Backup.driveFolder()
+    let driveFolder: URL?
 
     var onCombo: (HotKey.Combo) -> Bool = { _ in true }
     var onBackup: () -> Void = {}
@@ -28,7 +28,10 @@ final class SettingsModel: ObservableObject {
     var onClear: () -> Void = {}
     var onTutorial: () -> Void = {}
 
-    init() { lastBackup = driveFolder.flatMap(Backup.lastBackupDate(at:)) }
+    init(driveFolder: URL? = Backup.driveFolder()) {
+        self.driveFolder = driveFolder
+        lastBackup = driveFolder.flatMap(Backup.lastBackupDate(at:))
+    }
 
     func setLogin(_ on: Bool) {
         do {
@@ -116,7 +119,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } header: { Label("AI e agenti", systemImage: "sparkles") } footer: {
-                Text("Quando incolli in ChatGPT, Claude, Perplexity o Gemini, chiavi API, token, password, carte e IBAN vengono sostituiti da segnaposto come <OPENAI_KEY_1> e compare un avviso. Nei terminali ↩ incolla il testo così com’è. ⌥↩ incolla in qualsiasi app la versione pulita, senza segreti. Le immagini incollate in un terminale diventano il percorso del file.")
+                Text("Quando incolli in ChatGPT, Codex, Claude, Perplexity o Gemini, chiavi API, token, password, carte e IBAN vengono sostituiti da segnaposto come <OPENAI_KEY_1> e compare un avviso. Nei terminali ↩ incolla il testo così com’è. ⌥↩ incolla in qualsiasi app la versione pulita, senza segreti. Le immagini incollate in un terminale diventano il percorso del file.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -158,6 +161,8 @@ struct SettingsView: View {
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in s.trusted = Paster.isTrusted }
+        // registrazione lasciata a metà (finestra chiusa o in secondo piano): il monitor non deve restare a inghiottire i tasti
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in s.stopRecording() }
         .alert("Ripristinare il backup?", isPresented: $confirmRestore) {
             Button("Ripristina e riavvia", role: .destructive, action: s.onRestore)
             Button("Annulla", role: .cancel) {}
