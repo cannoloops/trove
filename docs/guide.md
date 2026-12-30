@@ -20,7 +20,7 @@ History is kept until you delete it: one item with ⌘⌫ in the panel (⌘Z und
 
 **⌥↩** pastes a version ready for agents and chats, in any app:
 
-- **Terminal cleanup**: text copied from a terminal or an agent TUI loses ANSI escapes, box-drawing frames, trailing padding, common indentation and lines hard-wrapped by the terminal. Text that doesn't look like terminal output is left alone.
+- **Terminal cleanup**: text copied from a terminal or an agent TUI loses ANSI escapes, box-drawing frames, trailing padding, common indentation. Hard-wrapped lines are rejoined only when the text has the frames or symbols of an agent TUI (such as ⏺), so the output of commands like `git log` or `ls -l` keeps its lines. Text that doesn't look like terminal output is left alone.
 - **Secrets** are replaced with stable placeholders such as `<OPENAI_KEY_1>` or `<PASSWORD_1>`.
 - **Personal data**: Italian tax codes and VAT numbers (checksum-validated), email addresses and Italian phone numbers become `<CF_1>`, `<PIVA_1>`, `<EMAIL_1>`, `<PHONE_1>`. Plain ↩ never touches personal data, even in AI apps.
 - Images become a file path.
