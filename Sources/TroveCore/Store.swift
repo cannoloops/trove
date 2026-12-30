@@ -286,7 +286,8 @@ public final class Store: @unchecked Sendable {
     }
 
     private func bind(_ st: OpaquePointer?, _ i: Int32, _ v: String?) {
-        if let v { sqlite3_bind_text(st, i, v, -1, SQLITE_TRANSIENT) } else { sqlite3_bind_null(st, i) }
+        // lunghezza esplicita: con -1 SQLite si ferma al primo NUL e tronca il testo
+        if let v { sqlite3_bind_text(st, i, v, Int32(v.utf8.count), SQLITE_TRANSIENT) } else { sqlite3_bind_null(st, i) }
     }
 
     private func bind(_ st: OpaquePointer?, _ i: Int32, _ v: Data?) {
@@ -295,7 +296,7 @@ public final class Store: @unchecked Sendable {
     }
 
     private func str(_ st: OpaquePointer?, _ i: Int32) -> String? {
-        sqlite3_column_text(st, i).map { String(cString: $0) }
+        sqlite3_column_text(st, i).map { String(decoding: UnsafeBufferPointer(start: $0, count: Int(sqlite3_column_bytes(st, i))), as: UTF8.self) }
     }
 
     private func data(_ st: OpaquePointer?, _ i: Int32) -> Data? {

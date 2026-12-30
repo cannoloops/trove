@@ -85,4 +85,15 @@ func textItem(_ s: String, kind: ClipKind = .text, app: String? = nil, at: Date 
         s.touch(a)
         #expect(s.recent(limit: 1, offset: 0).first?.id == a)
     }
+
+    /// Un carattere NUL nel testo copiato non deve troncare ciò che si salva né ciò che si cerca.
+    @Test func textWithNulIsKeptWhole() throws {
+        let s = try Store(directory: tempDir())
+        let text = "abc\0def segreto"
+        let id = try s.insert(textItem(text))
+        #expect(s.get(id)?.text == text)
+        #expect(s.all().first?.text == text)
+        #expect(s.ftsSearch("segreto", limit: 5) == [id])
+        #expect(Search.run(Query.parse("segreto"), store: s).map(\.id) == [id])
+    }
 }
