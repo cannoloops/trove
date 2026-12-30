@@ -98,7 +98,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func hide() {
         guard panel.isVisible else { return }
-        model.commitDelete() // a pannello chiuso ⌘Z non arriva più
+        model.commitDelete(wait: true) // a pannello chiuso ⌘Z non arriva più; sincrono: l'app può uscire subito dopo
         model.previewing = false
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
