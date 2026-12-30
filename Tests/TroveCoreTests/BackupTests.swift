@@ -54,4 +54,19 @@ import Testing
         try Backup.run(store: fresh, to: empty)
         try Backup.run(store: fresh, to: empty)
     }
+
+    /// Dopo il ripristino restano solo i blob che la cronologia ripristinata usa.
+    @Test func restoreRemovesOrphanBlobs() throws {
+        let dataDir = tempDir(), dest = tempDir()
+        let s = try Store(directory: dataDir)
+        try Data([9]).write(to: s.blobsDir.appendingPathComponent("a.png"))
+        var img = textItem("", kind: .image); img.hash = "img"; img.blobPath = "a.png"
+        try s.insert(img)
+        try Backup.run(store: s, to: dest)
+        try Data([1]).write(to: s.blobsDir.appendingPathComponent("orfano.png")) // copiata dopo il backup
+        s.close()
+        try Backup.restore(from: dest, dataDir: dataDir)
+        let blobs = try FileManager.default.contentsOfDirectory(atPath: dataDir.appendingPathComponent("blobs").path)
+        #expect(blobs == ["a.png"])
+    }
 }

@@ -219,6 +219,19 @@ public final class Store: @unchecked Sendable {
         return Int(sqlite3_column_int64(st, 0))
     }
 
+    /// Nomi dei blob usati dagli elementi del database a `url`, `nil` se non si legge.
+    public static func blobNames(at url: URL) -> Set<String>? {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        guard sqlite3_prepare_v2(db, "SELECT blob FROM items WHERE blob IS NOT NULL", -1, &st, nil) == SQLITE_OK else { return nil }
+        var names: Set<String> = []
+        while sqlite3_step(st) == SQLITE_ROW { if let p = sqlite3_column_text(st, 0) { names.insert(String(cString: p)) } }
+        return names
+    }
+
     // MARK: private
 
     private static let cols = "id,kind,text,rtf,html,blob,files,app,bundle,created,hash,ocr,title,emb,lang,tags"

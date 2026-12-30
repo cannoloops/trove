@@ -80,6 +80,13 @@ public enum Backup {
         for ext in ["-wal", "-shm"] { try? fm.removeItem(at: dataDir.appendingPathComponent("trove.sqlite" + ext)) }
         let live = dataDir.appendingPathComponent("trove.sqlite")
         if fm.fileExists(atPath: live.path) { _ = try fm.replaceItemAt(live, withItemAt: staged) } else { try fm.moveItem(at: staged, to: live) }
+        // i blob che la cronologia ripristinata non usa (copiati dopo il backup) non servono più a nessuno
+        if let used = Store.blobNames(at: live) {
+            let blobs = dataDir.appendingPathComponent("blobs")
+            for f in (try? fm.contentsOfDirectory(atPath: blobs.path)) ?? [] where !used.contains(f) {
+                try? fm.removeItem(at: blobs.appendingPathComponent(f))
+            }
+        }
     }
 
     /// Copia i blob mancanti o di dimensione diversa (copia interrotta), via file temporaneo + rename.
