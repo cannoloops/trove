@@ -106,6 +106,18 @@ import Testing
         #expect(Query.parse("riunione mese").since != nil)
     }
 
+    /// `ieri` è solo ieri: gli elementi di oggi restano fuori.
+    @Test func yesterdayHasAnUpperBound() throws {
+        let s = try Store(directory: tempDir())
+        let now = Date(), today = Calendar.current.startOfDay(for: now)
+        try s.insert(textItem("copiato oggi", at: now))
+        try s.insert(textItem("copiato ieri", at: today.addingTimeInterval(-3600)))
+        try s.insert(textItem("copiato l'altro ieri", at: today.addingTimeInterval(-30 * 3600)))
+        #expect(Search.run(Query.parse("ieri", now: now), store: s).map(\.text) == ["copiato ieri"])
+        #expect(Search.run(Query.parse("copiato yesterday", now: now), store: s).map(\.text) == ["copiato ieri"])
+        #expect(Search.run(Query.parse("oggi", now: now), store: s).map(\.text) == ["copiato oggi"])
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))

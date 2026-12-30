@@ -5,11 +5,13 @@ public struct Query: Equatable {
     public var kinds: Set<ClipKind>
     public var app: String?
     public var since: Date?
+    /// Limite superiore escluso (`ieri` finisce a mezzanotte).
+    public var until: Date?
     /// Le parole della query con i filtri di data lasciati come testo (`riunione mese`): `Search.run` cerca anche così.
     var literal: String?
 
-    public init(text: String = "", kinds: Set<ClipKind> = [], app: String? = nil, since: Date? = nil) {
-        self.text = text; self.kinds = kinds; self.app = app; self.since = since
+    public init(text: String = "", kinds: Set<ClipKind> = [], app: String? = nil, since: Date? = nil, until: Date? = nil) {
+        self.text = text; self.kinds = kinds; self.app = app; self.since = since; self.until = until
     }
 
     static let kindWords: [String: ClipKind] = [
@@ -34,13 +36,13 @@ public struct Query: Equatable {
             }
             literal.append(w)
             if ["oggi", "today"].contains(l) {
-                q.since = cal.startOfDay(for: now)
+                q.since = cal.startOfDay(for: now); q.until = nil
             } else if ["ieri", "yesterday"].contains(l) {
-                q.since = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now))
+                q.since = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now)); q.until = cal.startOfDay(for: now)
             } else if ["settimana", "week"].contains(l) {
-                q.since = now.addingTimeInterval(-7 * 86400)
+                q.since = now.addingTimeInterval(-7 * 86400); q.until = nil
             } else if ["mese", "month"].contains(l) {
-                q.since = now.addingTimeInterval(-30 * 86400)
+                q.since = now.addingTimeInterval(-30 * 86400); q.until = nil
             } else {
                 words.append(w)
             }
@@ -60,7 +62,7 @@ public enum Search {
         if let literal = q.literal {
             // prima i risultati con il filtro di data, poi quelli che contengono la parola come testo
             var filtered = q; filtered.literal = nil
-            var asText = filtered; asText.since = nil; asText.text = literal
+            var asText = filtered; asText.since = nil; asText.until = nil; asText.text = literal
             let a = run(filtered, store: store, corpus: corpus, expansions: expansions, limit: limit)
             let seen = Set(a.map(\.id))
             return Array((a + run(asText, store: store, corpus: corpus, expansions: expansions, limit: limit).filter { !seen.contains($0.id) }).prefix(limit))
@@ -69,6 +71,7 @@ public enum Search {
             (q.kinds.isEmpty || q.kinds.contains(it.kind))
                 && (q.app.map { (it.sourceApp ?? "").localizedCaseInsensitiveContains($0) } ?? true)
                 && (q.since.map { it.createdAt >= $0 } ?? true)
+                && (q.until.map { it.createdAt < $0 } ?? true)
         }
         if Task.isCancelled { return [] }
         var text = q.text.trimmingCharacters(in: .whitespacesAndNewlines)
