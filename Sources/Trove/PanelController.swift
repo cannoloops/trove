@@ -124,12 +124,19 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         default: break
         }
+        if f.contains(.command), let n = Self.digit(keyCode: e.keyCode), model.results.count >= n {
+            onPaste(model.results[n - 1], f.contains(.shift) ? .plain : .normal); return true
+        }
         if f.contains(.command), let c = e.charactersIgnoringModifiers {
-            if let n = Int(c), (1...9).contains(n), model.results.count >= n { onPaste(model.results[n - 1], f.contains(.shift) ? .plain : .normal); return true }
             if c == "c", let it = model.selected, !(panel.firstResponder is NSTextView && hasTextSelection) { onCopy(it); return true }
             if c == "," { onSettings(); return true }
         }
         return false
+    }
+
+    /// Cifra 1…9 della fila dei numeri dal codice fisico del tasto: con ⇧ i caratteri diventano «!», «"»…
+    nonisolated static func digit(keyCode: UInt16) -> Int? {
+        [18, 19, 20, 21, 23, 22, 26, 28, 25].firstIndex(of: keyCode).map { $0 + 1 }
     }
 
     private var hasTextSelection: Bool { ((panel.firstResponder as? NSTextView)?.selectedRange().length ?? 0) > 0 }

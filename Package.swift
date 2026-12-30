@@ -10,6 +10,7 @@ let package = Package(
         .executableTarget(name: "Trove", dependencies: ["TroveCore", .product(name: "Sparkle", package: "Sparkle")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .testTarget(name: "TroveCoreTests", dependencies: ["TroveCore"]),
+        .testTarget(name: "TroveTests", dependencies: ["Trove"]),
     ],
     swiftLanguageModes: [.v5]
 )
