@@ -10,6 +10,8 @@ struct TutorialView: View {
     @State private var trusted = Paster.isTrusted
     /// Scene ferme sul fotogramma finale (snapshot per README e sito).
     var frozen = false
+    /// Permesso di Accessibilità fissato (snapshot): nil = quello reale.
+    var fixedTrust: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var still: Bool { frozen || reduceMotion }
     private let count = 6
@@ -75,7 +77,7 @@ struct TutorialView: View {
     }
 
     @ViewBuilder private var permission: some View {
-        if trusted {
+        if fixedTrust ?? trusted {
             Label("Autorizzazione concessa: Trove può incollare nell’app attiva.", systemImage: "checkmark.circle.fill")
                 .font(Theme.ui(12)).foregroundStyle(.green)
         } else {
