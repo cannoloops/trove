@@ -47,7 +47,8 @@ import Testing
     }
     @Test func terminalSourceUnwrapsProseButNotCommands() {
         let prose = "Every visual line break becomes a hard newline in the clipboard and this is\nreally annoying when you paste the answer into another document because it\nbreaks."
-        #expect(Cleaner.clean(prose, fromTerminal: true) == "Every visual line break becomes a hard newline in the clipboard and this is really annoying when you paste the answer into another document because it breaks.")
+        #expect(Cleaner.clean("⏺ " + prose.replacingOccurrences(of: "\n", with: "\n  "), fromTerminal: true) == "Every visual line break becomes a hard newline in the clipboard and this is really annoying when you paste the answer into another document because it breaks.")
+        #expect(Cleaner.clean(prose, fromTerminal: true) == prose) // la sola provenienza da un terminale non unisce le righe
         #expect(Cleaner.clean(prose) == prose) // senza prove di terminale non si tocca
         let script = "git add Sources/TroveCore/Cleaner.swift Sources/TroveCore/Secrets.swift Tests/x.swift\ngit commit -m \"fix: pulizia testo solo con prove di terminale e niente join\"\ngit push origin trove-v1"
         #expect(Cleaner.clean(script, fromTerminal: true) == script)

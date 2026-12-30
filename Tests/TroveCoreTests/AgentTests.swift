@@ -14,14 +14,13 @@ import Testing
         #expect(Cleaner.clean("⏺ Ho aggiornato il file.\n  ⎿  Updated Store.swift") == "Ho aggiornato il file.\nUpdated Store.swift")
     }
     @Test func unwrapsHardWrappedProse() {
-        let wrapped = """
-        Every visual line break becomes a hard newline in the clipboard and this is
-        really annoying when you paste the answer into another document because it
-        breaks.
-
-        Second paragraph.
-        """
-        #expect(Cleaner.clean(wrapped, fromTerminal: true) == "Every visual line break becomes a hard newline in the clipboard and this is really annoying when you paste the answer into another document because it breaks.\n\nSecond paragraph.")
+        let joined = "Every visual line break becomes a hard newline in the clipboard and this is really annoying when you paste the answer into another document because it breaks."
+        let lines = ["Every visual line break becomes a hard newline in the clipboard and this is", "really annoying when you paste the answer into another document because it", "breaks."]
+        // la risposta di un agente in un TUI: simbolo in testa, righe di continuazione rientrate
+        #expect(Cleaner.clean("⏺ " + lines.joined(separator: "\n  "), fromTerminal: true) == joined)
+        #expect(Cleaner.clean("⏺ " + lines.joined(separator: "\n  ")) == joined)
+        // senza cornici né simboli la provenienza da un terminale non basta: potrebbe essere l'output di un comando
+        #expect(Cleaner.clean(lines.joined(separator: "\n"), fromTerminal: true) == lines.joined(separator: "\n"))
     }
     @Test func keepsBackslashContinuationsAndCode() {
         let cmd = "docker run --rm -it \\\n  -v $(pwd):/app \\\n  node:22 npm test"
@@ -57,6 +56,46 @@ import Testing
         // la prima parola della riga seguente («e») sarebbe entrata nella precedente: non è un a capo del terminale
         let list = String(repeating: "parola ", count: 8) + "fine.\nuna riga più corta ma non di molto rispetto alla prima\ne poi un'altra"
         #expect(Cleaner.clean(list, fromTerminal: true) == list)
+    }
+
+    /// L'output dei comandi non è prosa: da un terminale, senza cornici né simboli di un TUI, le righe non si uniscono.
+    @Test func terminalOutputLinesAreNotJoined() {
+        let samples = [
+            // git log --oneline
+            """
+            4bea1c9 test: tabella di riferimento per la redazione dei segreti
+            fcc1e5b fix: tra virgolette il backtick e un carattere qualunque del valore
+            abea400 fix: tolto lo svuotamento del backup rimandato, l'avviso dice cosa fare
+            34de844 fix: segreti tra piu backtick o con un backtick dentro le virgolette
+            122502c fix: se lo svuotamento del backup fallisce lo completa il successivo
+            """,
+            // ls -l
+            """
+            total 48
+            -rw-r--r--  1 dev  staff  11357 30 Dic 19:40 un-file-dal-nome-piuttosto-lungo.swift
+            drwxr-xr-x  5 dev  staff    160 30 Dic 19:41 Sources
+            -rw-r--r--  1 dev  staff   1204 30 Dic 19:42 Package.swift
+            """,
+            // tree
+            """
+            Trove
+            ├── Package.swift
+            ├── Sources/TroveCore/UnFileDalNomeMoltoLungoPerDavvero.swift
+            └── Tests
+            """,
+            // errori del compilatore
+            """
+            Sources/TroveCore/Store.swift:83:13: warning: variable 'id' was never mutated
+            Sources/TroveCore/Altro.swift:12:9: error: cannot find 'foo' in scope here
+            """,
+            // docker ps
+            """
+            CONTAINER ID   IMAGE          COMMAND                  CREATED        STATUS        NAMES
+            3f2a9c1d7e5b   postgres:16    "docker-entrypoint.s…"   2 hours ago    Up 2 hours    db
+            9b8c7d6e5f4a   redis:7        "docker-entrypoint.s…"   2 hours ago    Up 2 hours    cache
+            """,
+        ]
+        for s in samples { #expect(Cleaner.clean(s, fromTerminal: true) == s, "\(s)") }
     }
 
     @Test func cleanTextIsUnchanged() {

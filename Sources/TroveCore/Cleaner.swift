@@ -39,7 +39,8 @@ public enum Cleaner {
         }
         while lines.first?.isEmpty == true { lines.removeFirst() }
         while lines.last?.isEmpty == true { lines.removeLast() }
-        return unwrap(dedent(lines)).joined(separator: "\n")
+        // le righe si riuniscono solo con una prova di TUI: l'output di un comando (git log, ls -l, tabelle) non è prosa
+        return (framed || marked ? unwrap(dedent(lines)) : dedent(lines)).joined(separator: "\n")
     }
 
     static let ansiPatterns = [
@@ -86,7 +87,7 @@ public enum Cleaner {
         return commands.contains(String(l.split(separator: " ").first ?? ""))
     }
 
-    /// Riunisce le righe di prosa spezzate dal terminale (il TUI va a capo sugli spazi).
+    /// Riunisce le righe di prosa spezzate da un TUI, che va a capo sugli spazi (un terminale, copiando una riga andata a capo da sola, non inserisce ritorni a capo).
     static func unwrap(_ lines: [String]) -> [String] {
         let width = lines.map(\.count).max() ?? 0
         guard width >= 40 else { return lines }
