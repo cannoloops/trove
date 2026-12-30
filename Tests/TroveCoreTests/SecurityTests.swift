@@ -5,10 +5,10 @@ import Testing
 @Suite struct SecurityTests {
     // S1
     @Test func linkTitlesOnlyWhenEnabledAndNeverForTokens() {
-        #expect(Enricher.titleURL(for: "https://example.com/a", enabled: false) == nil)
-        #expect(Enricher.titleURL(for: "https://example.com/a", enabled: true) != nil)
-        #expect(Enricher.titleURL(for: "https://example.com/login?token=abc", enabled: true) == nil)
-        #expect(Enricher.titleURL(for: "https://user:pw@example.com/", enabled: true) == nil)
+        #expect(Enricher.titleURL(for: "https://example.com/a", enabled: false, resolve: testDNS) == nil)
+        #expect(Enricher.titleURL(for: "https://example.com/a", enabled: true, resolve: testDNS) != nil)
+        #expect(Enricher.titleURL(for: "https://example.com/login?token=abc", enabled: true, resolve: testDNS) == nil)
+        #expect(Enricher.titleURL(for: "https://user:pw@example.com/", enabled: true, resolve: testDNS) == nil)
     }
 
     // S2
