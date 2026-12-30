@@ -256,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.center()
+        w.delegate = self
         tutorialWindow = w
         UserDefaults.standard.set(true, forKey: "tutorialSeen")
         NSApp.activate()
@@ -270,10 +271,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
+            w.delegate = self
             settingsWindow = w
         }
         settings.trusted = Paster.isTrusted
         NSApp.activate()
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    /// A finestra chiusa la vista viene rilasciata: i suoi timer (controllo del permesso ogni 2 s) si fermano.
+    func windowWillClose(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow else { return }
+        DispatchQueue.main.async { [self] in
+            if settingsWindow === w { settingsWindow = nil }
+            if tutorialWindow === w { tutorialWindow = nil }
+        }
     }
 }
