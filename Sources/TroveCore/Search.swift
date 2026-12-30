@@ -74,11 +74,16 @@ public enum Search {
         }
         if let literal = q.literal {
             // prima i risultati con il filtro di data; poi, senza filtro di data, solo gli elementi che contengono davvero
-            // tutte le parole (FTS alla lettera: niente refusi né assonanze, e nessuna seconda scansione del corpus)
+            // tutte le parole, intere (niente refusi né assonanze: «oggi» non è «ogni» né «alloggio»). L'FTS sceglie i
+            // candidati, così il corpus non si scandisce una seconda volta.
             var filtered = q; filtered.literal = nil
             let a = run(filtered, store: store, corpus: all, expansions: expansions, limit: limit)
             let seen = Set(a.map(\.id)), hits = Set(store.ftsSearch(literal, limit: 5000))
-            let b = all.filter { hits.contains($0.id) && !seen.contains($0.id) && passes($0, dates: false) }
+            let words = normalize(literal).split(separator: " ").map { Array(" \($0) ".utf8) }
+            let b = all.filter { it in
+                guard hits.contains(it.id), !seen.contains(it.id), passes(it, dates: false) else { return false }
+                return ([0x20] + normalized(it) + [0x20]).withUnsafeBufferPointer { text in words.allSatisfy { contains(text, $0) } }
+            }
             return Array((a + b.sorted { $0.createdAt > $1.createdAt }).prefix(limit))
         }
         let items = all.filter { passes($0, dates: true) }

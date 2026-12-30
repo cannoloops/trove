@@ -125,9 +125,12 @@ import Testing
         try s.insert(textItem("ogni fattura va pagata", at: old))
         try s.insert(textItem("messaggio sulla riunione", at: old))
         try s.insert(textItem("fattura di oggi pomeriggio", at: old)) // vecchio, ma la parola c'è
+        try s.insert(textItem("alloggio e fattura", at: old))            // «oggi» solo dentro un'altra parola
+        try s.insert(textItem("alla riunione vengo volentieri", at: old)) // «ieri» dentro «volentieri»
         try s.insert(textItem("fattura enel", at: now))
         #expect(Search.run(Query.parse("fattura oggi"), store: s).map(\.text) == ["fattura enel", "fattura di oggi pomeriggio"])
         #expect(Search.run(Query.parse("riunione mese"), store: s).isEmpty)
+        #expect(Search.run(Query.parse("riunione ieri"), store: s).isEmpty)
         #expect(Search.run(Query.parse("type:link fattura oggi"), store: s).isEmpty) // gli altri filtri valgono anche per il testo
     }
 
