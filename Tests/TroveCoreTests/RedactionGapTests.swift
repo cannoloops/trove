@@ -45,7 +45,9 @@ import Testing
     @Test func placeholdersAndCodeAreNotSecrets() {
         for s in ["TOKEN: true", "API_KEY=$API_KEY", "API_KEY=${API_KEY}", "PASSWORD=<your-password>", "PASSWORD: [REDACTED]",
                   #"password=os.getenv("DB_PASS")"#, "connect(user=u, password=password, port=5432)",
-                  #""forgot_password": "Forgot your password?""#, "secret_key_base: vedi il wiki", "curl -u https://x.io"] {
+                  #""forgot_password": "Forgot your password?""#, "secret_key_base: vedi il wiki", "curl -u https://x.io",
+                  // l'output di `env`: PWD è la cartella corrente, non una password
+                  "PWD=/private/tmp/build2/x", "OLDPWD=/home/me/app2", #"declare -x PWD="/home/me/app""#, #""pwd": "/home/me/app""#] {
             #expect(kinds(s) == [], "\(s)")
         }
     }

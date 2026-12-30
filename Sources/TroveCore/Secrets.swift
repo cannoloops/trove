@@ -41,7 +41,7 @@ public enum Secrets {
         ("PASSWORD", #"(?i)(?:\#(keys))["']?[ \t]*[:=][ \t]*["']([^"'\s]{4,})["']"#, 1),
         // YAML senza virgolette, riga intera: `password: hunter22`. Il valore deve avere una cifra o un simbolo (non prosa).
         // `[ \t]` e non `\s`: con `(?m)` un `\s*` attraversa le righe e una fila di ritorni a capo costa O(n²)
-        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
+        ("PASSWORD", #"(?im)^[ \t]*["']?[\w.\-]{0,40}(?:pwd|\#(keys))["']?[ \t]*:[ \t]*((?=[^\s"'#]*[^A-Za-z\s"'#])[^\s"'#]{4,})[ \t]*$"#, 1),
         // `chiave=valore` senza spazi né virgolette (.env, query string): il valore deve avere una cifra e non sembrare codice.
         // Quantificatori limitati: una fila di `password=` senza spazi non deve costare O(n²)
         ("PASSWORD", #"(?i)(?:\#(keys))=((?=[^\s"'&]{0,200}\d)[^\s"'&()\[\]{}<>,;]{4,200})(?=[\s"'&),;\]}>]|$)"#, 1),
@@ -57,7 +57,7 @@ public enum Secrets {
     ].map { ($0.0, try! NSRegularExpression(pattern: $0.1), $0.2) }
 
     static let envKeys = "PASSWORD|PASSWD|SECRET_KEY|SECRET|TOKEN|API_?KEY|ACCESS_KEY"
-    static let keys = "password|passwd|pwd|secret_?key|client_secret|secret|api_?key|access_?key|access_?token|auth_?token"
+    static let keys = "password|passwd|secret_?key|client_secret|secret|api_?key|access_?key|access_?token|auth_?token"
 
     /// Valori che non sono segreti: numeri (TTL, porte), booleani, riferimenti a variabili (`$API_KEY`), segnaposto (`<your-key>`, `[REDACTED]`).
     static func isPlaceholder(_ v: String) -> Bool {
