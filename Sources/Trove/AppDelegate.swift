@@ -120,7 +120,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                        detail: String(localized: "Per incollare direttamente, autorizza Trove in Impostazioni di Sistema › Privacy e sicurezza › Accessibilità."))
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Paster.sendPaste(target: target) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            // ⌥↩ ha già mascherato tutto: per quell'incolla il controllo dei segreti nel browser non serve
+            Paster.sendPaste(target: mode == .agent ? nil : target)
+        }
         if partial {
             Toast.show(String(localized: "Testo molto lungo: controllato solo il primo milione di caratteri"),
                        detail: String(localized: "Eventuali segreti oltre quel punto non sono stati nascosti."), icon: "lock.fill")
