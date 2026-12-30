@@ -13,7 +13,10 @@ public enum Secrets {
     /// (tipo, regex, gruppo da sostituire). L'ordine è la priorità quando due regole coprono lo stesso testo.
     /// Regole strette apposta: un falso positivo cambia ciò che l'utente incolla.
     static let rules: [(String, NSRegularExpression, Int)] = [
-        ("PRIVATE_KEY", #"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"#, 0),
+        // corpo possessivo, fino al primo `-----`: con `[\s\S]*?` ogni BEGIN senza END riesaminava tutto il resto del testo (O(n²))
+        ("PRIVATE_KEY", #"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----(?>[^-]+|-(?!----))*+-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"#, 0),
+        // copiata a metà, senza la riga END: le righe base64 che seguono BEGIN
+        ("PRIVATE_KEY", #"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----\s*[A-Za-z0-9+/=]{16,}+(?:\s+[A-Za-z0-9+/=]{16,}+)*+"#, 0),
         ("ANTHROPIC_KEY", #"\bsk-ant-[A-Za-z0-9_\-]{20,}"#, 0),
         ("OPENAI_KEY", #"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_\-]{20,}"#, 0),
         ("GITHUB_TOKEN", #"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})"#, 0),

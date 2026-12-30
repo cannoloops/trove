@@ -165,6 +165,20 @@ import Testing
         }
     }
 
+    /// Una chiave privata copiata a metà (senza la riga END) è comunque una chiave privata.
+    @Test func partialPrivateKeyIsRedacted() {
+        let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu"
+        #expect(Secrets.redact("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n(troncato)").text == "<PRIVATE_KEY_1>\n(troncato)")
+        #expect(Secrets.redact("chiave:\n-----BEGIN OPENSSH PRIVATE KEY-----\n\(body)").text == "chiave:\n<PRIVATE_KEY_1>")
+        // intera: un solo segnaposto, come prima
+        #expect(Secrets.redact("-----BEGIN PRIVATE KEY-----\n\(body)\n-----END PRIVATE KEY-----\nfine").text == "<PRIVATE_KEY_1>\nfine")
+        #expect(kinds("la riga -----BEGIN PRIVATE KEY----- apre il file") == [])
+        let t = Date()
+        _ = Secrets.redact(String(repeating: "-----BEGIN PRIVATE KEY-----\n", count: Secrets.limit / 28))
+        _ = Secrets.redact("-----BEGIN PRIVATE KEY-----\n" + String(repeating: "A\n", count: Secrets.limit / 2))
+        #expect(Date().timeIntervalSince(t) < 3)
+    }
+
     @Test func proseAndCommandsStayUntouched() {
         #expect(kinds("Password: required") == [])          // prosa: solo lettere
         #expect(kinds("mkdir -p build/release") == [])      // -p fuori da mysql
