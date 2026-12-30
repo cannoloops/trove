@@ -98,9 +98,8 @@ public enum Search {
         let tokens = phrase.split(separator: 0x20).map(Array.init)
         let qvec = exactOnly ? nil : Embedder.embed(text)
         // `c++`, `c#`: tolti i simboli resta una lettera, che per assonanza troverebbe tutto. Si cerca alla lettera (FTS).
-        let literalOnly = text.split(whereSeparator: \.isWhitespace).contains { w in
-            w.contains { !$0.isLetter && !$0.isNumber } && normalize(String(w)).count < 3
-        }
+        // Solo per una parola sola: in «fatura n.» i refusi devono restare.
+        let literalOnly = !text.contains(where: \.isWhitespace) && text.contains { !$0.isLetter && !$0.isNumber } && normalize(text).count < 2
 
         // livello: 0 frase esatta, 1 tutte le parole presenti, 2 assonanza (typo, sinonimi, significato)
         var scored: [(ClipItem, tier: Int, score: Double)] = []

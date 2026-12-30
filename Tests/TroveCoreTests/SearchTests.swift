@@ -73,6 +73,16 @@ import Testing
         #expect(Search.run(Query.parse("node_modlues"), store: s).map(\.text) == ["node_modules/.bin"]) // i refusi restano tollerati
     }
 
+    /// La ricerca alla lettera vale solo per una parola sola ridotta a una lettera (`c++`): un simbolo in una query più lunga
+    /// non deve spegnere i refusi.
+    @Test func symbolsDoNotDisableTypos() throws {
+        let s = try Store(directory: tempDir())
+        for t in ["fattura n. 12 enel", "costo $5 al mese", "tutto ok per domani", "banana bread"] { try s.insert(textItem(t)) }
+        #expect(Search.run(Query.parse("fatura n."), store: s).map(\.text) == ["fattura n. 12 enel"])
+        #expect(Search.run(Query.parse("costto $5"), store: s).map(\.text) == ["costo $5 al mese"])
+        #expect(Search.run(Query.parse("ok!"), store: s).map(\.text) == ["tutto ok per domani"])
+    }
+
     /// Un elemento cancellato non resta nella cache della ricerca; la cache ha un tetto in byte.
     @Test func cacheForgetsDeletedItemsAndIsBounded() throws {
         let s = try Store(directory: tempDir())
