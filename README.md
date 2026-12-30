@@ -46,7 +46,7 @@ Terminal artifacts are stripped, and API keys, passwords, card numbers, IBANs, I
 </picture>
 
 - Pasting with Trove (↩) into the ChatGPT, Codex, Claude, Perplexity or Gemini apps masks secrets automatically (you can turn this off in Settings › AI and agents).
-- Pasting with ⌘V into those apps, or into their websites in Safari, Chrome, Arc, Brave, Edge or Firefox, offers to hide what Trove recognizes.
+- Pasting with ⌘V into those apps, or into their websites in Safari, Chrome, Arc, Brave, Edge or Firefox, offers to hide what Trove recognizes. This is off until you set Trove to **Always Allow** in **System Settings › Privacy & Security › Paste from Other Apps**.
 - On an image, ⌥↩ pastes the file path and ⇧↩ the recognized text; images pasted into a terminal become the path.
 
 Also: optional backup to Google Drive for desktop (`My Drive/Trove`), light and dark themes, English and Italian UI.
@@ -60,7 +60,7 @@ Also: optional backup to Google Drive for desktop (`My Drive/Trove`), light and 
    ```
 3. When asked, allow Trove in **System Settings › Privacy & Security › Accessibility**. It needs this to paste into the frontmost app.
 
-Trove checks for updates automatically (menu bar icon › Check for Updates…). Starting with 1.0.1, every release is signed with the same certificate, so the Accessibility permission survives updates. The one exception is updating from 1.0.0: macOS drops the permission, so if pasting stops working, remove Trove from the Accessibility list and add it again.
+Trove checks for updates automatically (menu bar icon › Check for Updates…). Every release is signed with the same certificate, so the Accessibility permission survives updates.
 
 Requires macOS 26 on Apple silicon.
 
@@ -109,7 +109,7 @@ swift test
 Push a tag and the [Release workflow](.github/workflows/release.yml) builds, tests and publishes `Trove-<version>.dmg` plus the Sparkle `appcast.xml`:
 
 ```bash
-git tag v1.0.0 && git push origin v1.0.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
 It needs the `SPARKLE_ED_PRIVATE_KEY` repository secret (the EdDSA key from Sparkle's `generate_keys -x`), plus `SIGN_CERT_P12` (base64 of the self-signed "Trove Release Signing" `.p12`) and `SIGN_CERT_PASSWORD`. Never replace that certificate: a different one makes macOS revoke Accessibility for every user. The matching public key is `SUPublicEDKey` in `Resources/Info.plist`. Locally: `VERSION=1.0.0 ./scripts/release.sh`.

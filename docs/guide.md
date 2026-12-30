@@ -25,7 +25,7 @@ History is kept until you delete it: one item with ⌘⌫ in the panel, or every
 - **Personal data**: Italian tax codes and VAT numbers (checksum-validated), email addresses and Italian phone numbers become `<CF_1>`, `<PIVA_1>`, `<EMAIL_1>`, `<PHONE_1>`. Plain ↩ never touches personal data, even in AI apps.
 - Images become a file path.
 
-Items show a hint when ⌥↩ would change them (secrets found, terminal text).
+Items with secrets or terminal text show a hint; personal data alone doesn't.
 
 ### Secrets in AI chats
 
@@ -33,7 +33,7 @@ When you paste with ↩ into the ChatGPT, Codex, Claude, Perplexity or Gemini de
 
 Detected: private keys (PEM), Anthropic, OpenAI, GitHub, GitLab, Hugging Face, npm, AWS, Slack, Google, Stripe keys and tokens, JWTs, Bearer tokens, `…_PASSWORD=`/`…_TOKEN=`/`…_API_KEY=` variables, `"password": "…"` style JSON/YAML keys, passwords in URLs (`user:pass@host`), card numbers and IBANs. Detection is deliberately conservative, because a false positive would change what you paste.
 
-In the browser, masking isn't automatic. When you paste with ⌘V into claude.ai, chatgpt.com, gemini.google.com or perplexity.ai (Safari, Chrome, Arc, Brave, Edge, Firefox), Trove offers to hide what it found. The same offer appears when you press ⌘V in the desktop apps. ⌥↩ always pastes the masked version.
+In the browser, masking isn't automatic. When you paste with ⌘V into claude.ai, chatgpt.com, gemini.google.com or perplexity.ai (Safari, Chrome, Arc, Brave, Edge, Firefox), Trove offers to hide what it found. The same offer appears when you press ⌘V in the desktop apps. It needs Trove set to **Always Allow** in **System Settings › Privacy & Security › Paste from Other Apps** (until then nothing is checked on ⌘V), and the AI chat option left on in Trove's Settings. ⌥↩ always pastes the masked version.
 
 ## Backup and restore
 
@@ -58,7 +58,7 @@ Images pasted into a terminal are copied to the cache folder above and deleted a
 
 ## Troubleshooting
 
-**↩ copies but does not paste.** The Accessibility permission is missing or stale (this happens once when updating from 1.0.0, or with ad-hoc-signed local builds). Open System Settings › Privacy & Security › Accessibility, remove Trove with −, then add it again, or use the button in Trove's Settings.
+**↩ copies but does not paste.** The Accessibility permission is missing or stale (this happens with ad-hoc-signed local builds). Open System Settings › Privacy & Security › Accessibility, remove Trove with −, then add it again, or use the button in Trove's Settings.
 
 **⇧⌘V does nothing.** Another app (Raycast, Alfred, another clipboard manager) may already use the shortcut. Change it in either app: Trove's is under Settings › General › Open Trove.
 
@@ -66,7 +66,7 @@ Images pasted into a terminal are copied to the cache folder above and deleted a
 
 **Search by meaning feels weak.** With Apple Intelligence available Trove also tags items by meaning on-device; without it, it falls back to local sentence embeddings only. Settings › History shows which one is active.
 
-**Google Drive for desktop not found.** Trove looks for `~/Library/CloudStorage/GoogleDrive-*`. Make sure Drive is installed and signed in, then reopen Settings.
+**Google Drive for desktop not found.** Trove looks for `~/Library/CloudStorage/GoogleDrive-*`. Make sure Drive is installed and signed in, then quit Trove and open it again.
 
 ## Uninstall
 
