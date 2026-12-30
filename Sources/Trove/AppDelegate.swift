@@ -261,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false
         w.center()
+        w.setFrameAutosaveName("TroveTutorial") // la finestra è ricreata a ogni apertura: la posizione la ricorda il sistema
         w.delegate = self
         tutorialWindow = w
         UserDefaults.standard.set(true, forKey: "tutorialSeen")
@@ -276,6 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
+            w.setFrameAutosaveName("TroveSettings")
             w.delegate = self
             settingsWindow = w
         }
