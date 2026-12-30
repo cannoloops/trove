@@ -35,17 +35,28 @@ func testDNS(_ host: String) -> [[UInt8]] {
     @Test func skipsTokensInPath() {
         #expect(!fetches("https://example.com/reset/8f3a9c1e2b7d4a6f0c11"))
         #expect(!fetches("https://app.example.com/magic/eyJhbGciOiJIUzI1NiJ9abc"))
-        // UUID, base64url con «-» e «_», sole cifre, 19 caratteri, token nel frammento (lo leggono gli script della pagina)
+        // UUID, base64url con «-» e «_» (anche in minuscolo), sole cifre, 19 caratteri
         for u in ["https://example.com/reset/550e8400-e29b-41d4-a716-446655440000", "https://example.com/invite/aB3_dE5-gH7_jK9-mN1_pQ3",
-                  "https://example.com/unsubscribe/12345678901234567890", "https://example.com/v/aB3dE5gH7jK9mN1pQ3s",
-                  "https://example.com/#access_token=abc123def456ghi789", "https://example.com/pagina#sezione"] {
+                  "https://example.com/invite/ab3-de5-gh7-jk9-mn1-pq3", "https://example.com/reset/ffffffff-aaaa-bbbb-cccc-dddddddddddd",
+                  "https://example.com/unsubscribe/12345678901234567890", "https://example.com/v/aB3dE5gH7jK9mN1pQ3s"] {
             #expect(!fetches(u), "\(u)")
         }
     }
 
+    /// Il frammento non arriva al server ma lo leggono gli script della pagina: il titolo si scarica dall'URL senza frammento.
+    @Test func fragmentIsDroppedNotFetched() {
+        func url(_ s: String) -> String? { Enricher.titleURL(for: s, enabled: true, resolve: testDNS)?.absoluteString }
+        #expect(url("https://developer.apple.com/documentation/swift/array#topics") == "https://developer.apple.com/documentation/swift/array")
+        #expect(url("https://example.com/#access_token=abc123def456ghi789") == "https://example.com/")
+        #expect(url("https://example.com/reset/8f3a9c1e2b7d4a6f0c11#x") == nil) // il resto dei controlli vale lo stesso
+    }
+
     @Test func stillFetchesOrdinaryPages() {
         for u in ["https://developer.apple.com/documentation/foundationmodels", "https://www.youtube.com/watch/dQw4w9WgXcQ",
-                  "https://it.wikipedia.org/wiki/Bolletta_elettrica", "https://172.217.0.1/", "https://example.com/blog/my-2024-post-title"] {
+                  "https://it.wikipedia.org/wiki/Bolletta_elettrica", "https://172.217.0.1/", "https://example.com/blog/my-2024-post-title",
+                  // trattini, «_», cifre e maiuscole, ma ogni pezzo è di sole lettere o di sole cifre
+                  "https://it.wikipedia.org/wiki/Campionato_mondiale_di_calcio_2022", "https://en.wikipedia.org/wiki/Windows_11_version_history",
+                  "https://www.amazon.it/Nome-Prodotto-Edizione-2024/dp/B08N5WRWNW", "https://example.com/Blog/My-2024-Post-Title"] {
             #expect(fetches(u), "\(u)")
         }
     }
