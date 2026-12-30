@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import TroveCore
 
@@ -22,6 +23,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     let panel: KeyPanel
     private let model: AppModel
     private var keyMonitor: Any?
+    private var previewSub: AnyCancellable?
     var onPaste: (ClipItem, PasteMode) -> Void = { _, _ in }
     var onCopy: (ClipItem) -> Void = { _ in }
     var onSettings: () -> Void = {}
@@ -49,6 +51,17 @@ final class PanelController: NSObject, NSWindowDelegate {
             settings: { [weak self] in self?.onSettings() })))
         glass.contentView = host
         panel.contentView = glass
+
+        // chiusa l'anteprima, il pannello deve tornare key: se non succede (clic in un'altra app) resterebbe
+        // a schermo senza tastiera, perché windowDidResignKey è già passato mentre l'anteprima era aperta
+        previewSub = model.$previewing.removeDuplicates().dropFirst().filter { !$0 }
+            .delay(for: .seconds(0.5), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, !self.model.previewing, !self.panel.isKeyWindow else { return }
+                    self.hide()
+                }
+            }
     }
 
     var isVisible: Bool { panel.isVisible }
