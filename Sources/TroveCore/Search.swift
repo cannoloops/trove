@@ -5,6 +5,8 @@ public struct Query: Equatable {
     public var kinds: Set<ClipKind>
     public var app: String?
     public var since: Date?
+    /// Le parole della query con i filtri di data lasciati come testo (`riunione mese`): `Search.run` cerca anche così.
+    var literal: String?
 
     public init(text: String = "", kinds: Set<ClipKind> = [], app: String? = nil, since: Date? = nil) {
         self.text = text; self.kinds = kinds; self.app = app; self.since = since
@@ -18,16 +20,20 @@ public struct Query: Equatable {
     /// Filtri inline: `type:`/`tipo:`, `app:`, `oggi`/`today`, `ieri`/`yesterday`, `settimana`/`week`, `mese`/`month`.
     public static func parse(_ raw: String, now: Date = Date()) -> Query {
         var q = Query()
-        var words: [String] = []
+        var words: [String] = [], literal: [String] = []
         let cal = Calendar.current
         for w in raw.split(whereSeparator: \.isWhitespace).map(String.init) {
             let l = w.lowercased()
             if let v = l.split(separator: ":", maxSplits: 1).last, l.hasPrefix("type:") || l.hasPrefix("tipo:"),
                let k = kindWords[String(v)] {
                 q.kinds.insert(k)
+                continue
             } else if l.hasPrefix("app:"), l.count > 4 {
                 q.app = String(l.dropFirst(4))
-            } else if ["oggi", "today"].contains(l) {
+                continue
+            }
+            literal.append(w)
+            if ["oggi", "today"].contains(l) {
                 q.since = cal.startOfDay(for: now)
             } else if ["ieri", "yesterday"].contains(l) {
                 q.since = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: now))
@@ -39,6 +45,8 @@ public struct Query: Equatable {
                 words.append(w)
             }
         }
+        // una parola di data accanto ad altre può essere testo («riunione del mese»); da sola è solo un filtro
+        if !words.isEmpty, words.count < literal.count { q.literal = literal.joined(separator: " ") }
         q.text = words.joined(separator: " ")
         return q
     }
@@ -49,6 +57,14 @@ public struct Query: Equatable {
 public enum Search {
     public static func run(_ q: Query, store: Store, corpus: [ClipItem]? = nil, expansions: [String] = [],
                            limit: Int = 300) -> [ClipItem] {
+        if let literal = q.literal {
+            // prima i risultati con il filtro di data, poi quelli che contengono la parola come testo
+            var filtered = q; filtered.literal = nil
+            var asText = filtered; asText.since = nil; asText.text = literal
+            let a = run(filtered, store: store, corpus: corpus, expansions: expansions, limit: limit)
+            let seen = Set(a.map(\.id))
+            return Array((a + run(asText, store: store, corpus: corpus, expansions: expansions, limit: limit).filter { !seen.contains($0.id) }).prefix(limit))
+        }
         let items = (corpus ?? store.all()).filter { it in
             (q.kinds.isEmpty || q.kinds.contains(it.kind))
                 && (q.app.map { (it.sourceApp ?? "").localizedCaseInsensitiveContains($0) } ?? true)

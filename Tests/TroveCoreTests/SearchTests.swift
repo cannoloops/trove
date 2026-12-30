@@ -94,6 +94,18 @@ import Testing
         Search.forget(-2)
     }
 
+    /// `mese`, `oggi`… restano filtri, ma accanto ad altre parole si cercano anche come testo: prima i risultati filtrati.
+    @Test func dateWordsAreAlsoSearchedAsText() throws {
+        let s = try Store(directory: tempDir())
+        let now = Date()
+        try s.insert(textItem("riunione del mese prossimo", at: now.addingTimeInterval(-90 * 86400)))
+        try s.insert(textItem("riunione con il cliente", at: now.addingTimeInterval(-3600)))
+        try s.insert(textItem("bolletta vecchia", at: now.addingTimeInterval(-200 * 86400)))
+        #expect(Search.run(Query.parse("riunione mese"), store: s).map(\.text) == ["riunione con il cliente", "riunione del mese prossimo"])
+        #expect(Search.run(Query.parse("mese"), store: s).map(\.text) == ["riunione con il cliente"]) // da sola è solo un filtro
+        #expect(Query.parse("riunione mese").since != nil)
+    }
+
     @Test func accentInsensitive() throws {
         let s = try Store(directory: tempDir())
         try s.insert(textItem("perché è così"))
