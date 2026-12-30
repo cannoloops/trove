@@ -25,10 +25,7 @@ import Testing
         #expect(r.text.contains("@host.example.com"))
     }
     @Test func fastOnPathologicalInput() {
-        let s = String(repeating: "token_", count: 7000) + "=x"
-        let t0 = Date()
-        _ = Secrets.redact(s)
-        #expect(Date().timeIntervalSince(t0) < 0.2)
+        #expect(growsLinearly(from: 7000) { _ = Secrets.redact(String(repeating: "token_", count: $0) + "=x") })
     }
 }
 
@@ -57,10 +54,13 @@ import Testing
     }
     /// Spazi e cornice a fine riga tolti in tempo lineare anche con lunghe sequenze di spazi interne (prima: O(N²), minuti).
     @Test func longInnerWhitespaceIsFast() {
-        let gap = String(repeating: " ", count: 200_000)
-        let t = Date()
+        let gap = String(repeating: " ", count: 1000)
         #expect(Cleaner.clean("a" + gap + "b \t\r\n", fromTerminal: true) == "a" + gap + "b")
         #expect(Cleaner.clean("│ a" + gap + "b. " + gap + "│" + gap + "\n│ c │") == "a" + gap + "b.\nc")
-        #expect(Date().timeIntervalSince(t) < 3)
+        #expect(growsLinearly(from: 50_000) {
+            let gap = String(repeating: " ", count: $0)
+            _ = Cleaner.clean("a" + gap + "b \t\r\n", fromTerminal: true)
+            _ = Cleaner.clean("│ a" + gap + "b. " + gap + "│" + gap + "\n│ c │")
+        })
     }
 }

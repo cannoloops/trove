@@ -8,6 +8,17 @@ func tempDir() -> URL {
     return u
 }
 
+/// Tempo lineare senza soglie in secondi, che dipendono dalla macchina: un input 4 volte più lungo deve costare
+/// meno di 8 volte (lineare 4, quadratico 16). Si riprova perché gli altri test girano in parallelo.
+func growsLinearly(from n: Int = 100_000, _ run: (Int) -> Void) -> Bool {
+    func time(_ n: Int) -> Double { let t = Date(); run(n); return Date().timeIntervalSince(t) }
+    for _ in 0..<3 {
+        let small = time(n)
+        if time(4 * n) < 8 * small + 0.05 { return true }
+    }
+    return false
+}
+
 func textItem(_ s: String, kind: ClipKind = .text, app: String? = nil, at: Date = Date()) -> ClipItem {
     ClipItem(kind: kind, text: s, sourceApp: app, createdAt: at, hash: Classifier.hash(Data(s.utf8)))
 }

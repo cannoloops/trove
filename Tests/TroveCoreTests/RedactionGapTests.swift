@@ -54,12 +54,8 @@ import Testing
 
     /// Le regole nuove restano lineari: nessun input grande quanto il limite deve bloccare la redazione.
     @Test func assignmentRulesAreLinear() {
-        let n = Secrets.limit
         for unit in ["TOKEN=)", "password=", "password=a", "a.b-", "PASSWORD=\"", "curl -u ", "db_password: ", "x:y@", "password:\n", "API_KEY = '"] {
-            let s = String(repeating: unit, count: n / unit.count)
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
     }
 
@@ -121,12 +117,8 @@ import Testing
     }
 
     @Test func headerRulesAreLinear() {
-        let n = Secrets.limit
         for unit in ["x-a-", "X-API-Key: ", "X-API-Key:", "Cookie: a=", "Cookie:\n", "Authorization: Token ", "sshpass -p ", "docker login ", "token=", "token: a.b\n", "password: a.b.c"] {
-            let s = String(repeating: unit, count: n / unit.count)
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
     }
 
@@ -156,12 +148,8 @@ import Testing
     }
 
     @Test func iniAndNetrcRulesAreLinear() {
-        let n = Secrets.limit
         for unit in ["password = ", "password = a.b\n", "machine ", "machine a login ", "machine\n", "default login a password ", "Api-Key: ", "api-", "passphrase=", "private_key = "] {
-            let s = String(repeating: unit, count: n / unit.count)
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(unit.debugDescription) troppo lento")
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
     }
 
@@ -173,10 +161,8 @@ import Testing
         // intera: un solo segnaposto, come prima
         #expect(Secrets.redact("-----BEGIN PRIVATE KEY-----\n\(body)\n-----END PRIVATE KEY-----\nfine").text == "<PRIVATE_KEY_1>\nfine")
         #expect(kinds("la riga -----BEGIN PRIVATE KEY----- apre il file") == [])
-        let t = Date()
-        _ = Secrets.redact(String(repeating: "-----BEGIN PRIVATE KEY-----\n", count: Secrets.limit / 28))
-        _ = Secrets.redact("-----BEGIN PRIVATE KEY-----\n" + String(repeating: "A\n", count: Secrets.limit / 2))
-        #expect(Date().timeIntervalSince(t) < 3)
+        #expect(growsLinearly { _ = Secrets.redact(String(repeating: "-----BEGIN PRIVATE KEY-----\n", count: $0 / 28)) })
+        #expect(growsLinearly { _ = Secrets.redact("-----BEGIN PRIVATE KEY-----\n" + String(repeating: "A\n", count: $0 / 2)) })
     }
 
     @Test func proseAndCommandsStayUntouched() {
@@ -187,23 +173,17 @@ import Testing
         #expect(kinds("scrivimi a mario.rossi@example.com", pii: true) == ["EMAIL"])
     }
 
-    /// Le regex devono restare lineari: input patologici grandi quanto il limite in pochi secondi (prima: minuti).
+    /// Le regex devono restare lineari: il tempo su input patologici cresce come la lunghezza (prima: minuti).
     @Test func pathologicalInputIsFast() {
-        for s in [String(repeating: "a", count: Secrets.limit), String(repeating: "a.", count: Secrets.limit / 2),
-                  String(repeating: "1", count: Secrets.limit), String(repeating: "A_", count: Secrets.limit / 2),
-                  String(repeating: "a@", count: Secrets.limit / 2)] {
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3, "\(s.prefix(4))… troppo lento")
+        for unit in ["a", "a.", "1", "A_", "a@"] {
+            #expect(growsLinearly { _ = Secrets.redact(String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit) non lineare")
         }
     }
 
     /// Una fila di ritorni a capo non deve costare O(n²) (regola YAML con `^\s*` multilinea).
     @Test func newlineRunsAreFast() {
-        for s in ["Hello" + String(repeating: "\n", count: Secrets.limit), "Hello" + String(repeating: "\r\n", count: Secrets.limit / 2)] {
-            let t = Date()
-            _ = Secrets.redact(s, pii: true)
-            #expect(Date().timeIntervalSince(t) < 3)
+        for unit in ["\n", "\r\n"] {
+            #expect(growsLinearly { _ = Secrets.redact("Hello" + String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
         #expect(Secrets.redact("a:\n  password: hunter22  \nb").text == "a:\n  password: <PASSWORD_1>  \nb")
     }
