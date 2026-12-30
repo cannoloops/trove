@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import TroveCore
 
@@ -82,6 +83,33 @@ import Testing
         #expect(s.get(echo)?.tags == nil)
         #expect(s.get(fine)?.tags == "viaggio, travel")
         #expect(s.cleanTags() == 0) // la seconda volta non c'è più nulla da fare
+    }
+
+    /// Dopo un aggiornamento la ricerca trova ciò che è cambiato e non ciò che è stato tolto; la pulizia dei tag, che sospende
+    /// la cancellazione sicura dell'indice, la riattiva e non lascia nell'indice nulla degli elementi poi cancellati.
+    @Test func updatesKeepTheIndexAlignedAndLeaveNoResidue() throws {
+        let dir = tempDir(), s = try Store(directory: dir)
+        func sql(_ q: String) -> Int {
+            var db: OpaquePointer?, st: OpaquePointer?
+            sqlite3_open(dir.appendingPathComponent("trove.sqlite").path, &db); defer { sqlite3_close(db) }
+            sqlite3_prepare_v2(db, q, -1, &st, nil); defer { sqlite3_finalize(st) }
+            return sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int64(st, 0)) : -1
+        }
+        let ids = try (0..<200).map { try s.insert(textItem("appunto numero \($0) con parole diverse quarzo\($0)x")) }
+        for id in ids { s.update(ocr: "scontrino\(id)x", title: "titolo\(id)x", tags: "luoghi, categoria, spesa\(id)x", embedding: nil, lang: "it", for: id) }
+        for word in ["quarzo7x", "scontrino\(ids[7])x", "titolo\(ids[7])x", "spesa\(ids[7])x"] { #expect(s.ftsSearch(word, limit: 5) == [ids[7]], "\(word)") }
+        s.update(ocr: nil, title: nil, embedding: [1, 2], lang: "it", for: ids[7]) // nulla di cercabile: l'indice resta com'è
+        #expect(s.ftsSearch("scontrino\(ids[7])x", limit: 5) == [ids[7]])
+        s.update(ocr: "ricevuta", title: nil, embedding: nil, lang: nil, for: ids[7])
+        #expect(s.ftsSearch("scontrino\(ids[7])x", limit: 5).isEmpty)
+        #expect(s.ftsSearch("ricevuta", limit: 5) == [ids[7]])
+
+        #expect(s.cleanTags() == 200)
+        #expect(s.ftsSearch("categoria", limit: 5).isEmpty)
+        #expect(s.ftsSearch("spesa\(ids[9])x", limit: 5) == [ids[9]])
+        #expect(sql("SELECT v FROM fts_config WHERE k='secure-delete'") == 1)
+        for id in ids { s.delete(id) }
+        #expect(sql("SELECT sum(length(block)) FROM fts_data") < 2000) // con le voci vecchie ancora nell'indice sarebbero decine di migliaia
     }
 
     /// Dalla risposta del modello si toglie solo un'etichetta iniziale («it:», «topic:»): orari, URL e `c#` restano interi.

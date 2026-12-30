@@ -78,7 +78,8 @@ public final class Store: @unchecked Sendable {
             bind(st, 3, embedding.map { $0.withUnsafeBufferPointer { Data(buffer: $0) } }); bind(st, 4, lang); bind(st, 5, tags)
             sqlite3_bind_int64(st, 6, id)
             sqlite3_step(st)
-            reindex(id)
+            // solo se cambia il testo cercabile: riscrivere una voce dell'indice costa 10 volte un inserimento (cancellazione sicura)
+            if ocr != nil || title != nil || tags != nil { reindex(id) }
         }
     }
 
@@ -99,33 +100,32 @@ public final class Store: @unchecked Sendable {
     }
 
     /// Toglie dai tag già salvati le parole dell'istruzione (`SemanticTagger.promptWords`) e riallinea l'indice di ricerca.
-    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale:
-    /// riscrivere l'indice costa qualche millisecondo a elemento, quindi lavora a blocchi e tra un blocco e l'altro lascia passare le copie.
+    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
+    /// Con la cancellazione sicura dell'indice ogni voce riscritta costa 8–27 ms (minuti su 20.000 elementi): qui la si sospende
+    /// e alla fine `rebuild` ricostruisce l'indice da capo, così delle voci vecchie non resta nulla (`optimize` non basta).
+    // ponytail: una sola transazione (un'interruzione a metà non lascia residui), durante la quale le copie aspettano;
+    // a blocchi se mai pesasse.
     @discardableResult
     public func cleanTags() -> Int {
-        let dirty: [(Int64, String?)] = lock.withLock {
-            guard let st = try? prepare("SELECT id, tags FROM items WHERE tags IS NOT NULL") else { return [] }
-            defer { sqlite3_finalize(st) }
-            var out: [(Int64, String?)] = []
+        lock.withLock {
+            guard let st = try? prepare("SELECT id, tags FROM items WHERE tags IS NOT NULL") else { return 0 }
+            var dirty: [(Int64, String?)] = []
             while sqlite3_step(st) == SQLITE_ROW {
                 let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
-                if new.count != old.count { out.append((sqlite3_column_int64(st, 0), new.isEmpty ? nil : new.joined(separator: ", "))) }
+                if new.count != old.count { dirty.append((sqlite3_column_int64(st, 0), new.isEmpty ? nil : new.joined(separator: ", "))) }
             }
-            return out
-        }
-        for start in stride(from: 0, to: dirty.count, by: 200) {
-            lock.withLock {
-                run("BEGIN")
-                for (id, tags) in dirty[start..<min(start + 200, dirty.count)] {
-                    guard let up = try? prepare("UPDATE items SET tags=? WHERE id=?") else { continue }
-                    bind(up, 1, tags); sqlite3_bind_int64(up, 2, id)
-                    sqlite3_step(up); sqlite3_finalize(up)
-                    reindex(id)
-                }
-                run("COMMIT")
+            sqlite3_finalize(st)
+            guard !dirty.isEmpty else { return 0 }
+            try? exec("BEGIN; INSERT INTO fts(fts, rank) VALUES('secure-delete', 0);")
+            for (id, tags) in dirty {
+                guard let up = try? prepare("UPDATE items SET tags=? WHERE id=?") else { continue }
+                bind(up, 1, tags); sqlite3_bind_int64(up, 2, id)
+                sqlite3_step(up); sqlite3_finalize(up)
+                reindex(id)
             }
+            try? exec("INSERT INTO fts(fts) VALUES('rebuild'); INSERT INTO fts(fts, rank) VALUES('secure-delete', 1); COMMIT;")
+            return dirty.count
         }
-        return dirty.count
     }
 
     public func deleteAll() {
