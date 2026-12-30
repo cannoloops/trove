@@ -174,18 +174,24 @@ import Testing
         }
         #expect(Secrets.redact("X-API-Key: 9f8e7d6c5b4a39281716").text == "X-API-Key: <TOKEN_1>")
         #expect(Secrets.redact("X-Auth-Token: user.name.9f8e7d6c").text == "X-Auth-Token: <TOKEN_1>") // i punti da soli non fanno codice
+        // «your» o «xxx» dentro un token vero non ne fanno un segnaposto
+        #expect(Secrets.redact("X-API-Key: 9f8eyour7d6c5b4a3928").text == "X-API-Key: <TOKEN_1>")
+        #expect(Secrets.redact("Bearer 9f8e7d6cXxX5b4a39281716abcd").text == "Bearer <TOKEN_1>")
+        #expect(Secrets.redact("DB_PASSWORD=myexample99").text == "DB_PASSWORD=<PASSWORD_1>")
     }
 
     /// `"TOKEN=" + token`: la virgoletta subito dopo `=` chiude una stringa aperta prima della chiave, non apre un valore.
     @Test func quoteAfterEqualsClosesAString() {
         for s in [#"print("TOKEN=" + token + " ok")"#, #"line("OPENAI_API_KEY=", clean ? "a" : "b", hot: clean)"#,
                   #"Text("\(Text(verbatim: "ANTHROPIC_API_KEY=").bold())\(Text(verbatim: p == 2 ? "a" : "b"))")"#,
-                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#] {
+                  #"let s = "token="+token+"x""#, #"log('password=' + pw + '!')"#,
+                  #"print("export TOKEN=" + token + " ok")"#, #""--api-key TOKEN=" + t + " x""#, #""&token="+token+"&x""#] {
             #expect(kinds(s) == [], "\(s)")
         }
         #expect(Secrets.redact(#"export DB_PASSWORD="Xk9 mP2""#).text == #"export DB_PASSWORD="<PASSWORD_1>""#)
         #expect(Secrets.redact(#"{"API_KEY": "abc 12345"}"#).text == #"{"API_KEY": "<PASSWORD_1>"}"#)
         #expect(Secrets.redact(#"{"token": "abc123def456"}"#).text == #"{"token": "<PASSWORD_1>"}"#)
+        #expect(Secrets.redact(#"docker run -e A="1" -e TOKEN="x y z" img"#).text == #"docker run -e A="1" -e TOKEN="<PASSWORD_1>" img"#)
         // virgolette diverse: il valore è annidato nella stringa
         #expect(Secrets.redact(#"sh -c "SECRET_KEY='abc 12345' ./run""#).text == #"sh -c "SECRET_KEY='<PASSWORD_1>' ./run""#)
         #expect(Secrets.redact(#"echo 'token="abc123def456"'"#).text == #"echo 'token="<PASSWORD_1>"'"#)
@@ -199,13 +205,17 @@ import Testing
         }
         #expect(Secrets.redact("`f(TOKEN=abc123);`").text == "`f(TOKEN=<PASSWORD_1>);`")
         #expect(Secrets.redact("usa TOKEN=abc123.").text == "usa TOKEN=<PASSWORD_1>.")
+        #expect(Secrets.redact("TOKEN=abc123))))))))))").text == "TOKEN=<PASSWORD_1>))))))))))")
         #expect(Secrets.redact("`machine host login utente password segreto9`, poi").text == "`machine host login utente password <PASSWORD_1>`, poi")
     }
 
     @Test func closingPunctuationIsLinear() {
-        for unit in ["TOKEN=", ")", "TOKEN=a)", "`", "\"TOKEN\"", "\"token="] {
+        for unit in ["TOKEN=", ")", "TOKEN=a)", "`", "\"TOKEN\"", "\"token=", "TOKEN=\"abcd\" ", "\"token=\"+token+"] {
             #expect(growsLinearly { _ = Secrets.redact("TOKEN=abc" + String(repeating: unit, count: $0 / unit.count), pii: true) }, "\(unit.debugDescription) non lineare")
         }
+        // molte chiavi in una sequenza senza spazi e un finale che le fa fallire tutte: ogni chiave non deve rileggere il resto
+        #expect(growsLinearly { _ = Secrets.redact(String(repeating: "TOKEN=a", count: $0 / 7) + ")))))))))") })
+        #expect(growsLinearly { _ = Secrets.redact(String(repeating: "x-a-key:abcdefg1,", count: $0 / 17) + "(") })
     }
 
     @Test func proseAndCommandsStayUntouched() {
