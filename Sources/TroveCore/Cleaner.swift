@@ -97,7 +97,9 @@ public enum Cleaner {
             if line.hasPrefix("```") { inFence.toggle(); out.append(line); continue }
             if !inFence, let prev = out.last, full(prev), !prev.hasSuffix("\\"), !line.isEmpty,
                prev.last.map({ !".:;!?".contains($0) }) ?? false,
-               !line.hasPrefix(" "), !line.hasPrefix("\t"), !isStructural(line), !prev.hasPrefix(" "), !prev.hasPrefix("\t") {
+               !line.hasPrefix(" "), !line.hasPrefix("\t"), !isStructural(line), !prev.hasPrefix(" "), !prev.hasPrefix("\t"),
+               let word = line.split(separator: " ").first, word != prev.split(separator: " ").first, // due comandi o due istruzioni uguali
+               prev.count + 1 + word.count > width { // il terminale va a capo solo se la parola non entrava
                 out[out.count - 1] = prev + " " + line
             } else {
                 out.append(line)

@@ -48,6 +48,17 @@ import Testing
         #expect(Cleaner.clean("\u{1B}[1mbold\u{1B}[0m\r\nriga") == "bold\nriga")
     }
 
+    /// Due comandi o due righe di codice di lunghezza simile non sono una riga spezzata dal terminale.
+    @Test func doesNotJoinSeparateCommandsOrCode() {
+        let cmds = "terraform plan -out=tfplan -var-file=production.tfvars\nterraform apply -auto-approve tfplan -parallelism=20"
+        #expect(Cleaner.clean(cmds, fromTerminal: true) == cmds)
+        let code = "let result = transform(firstArgument, secondArgument)\nlet other = transform(thirdArgument, fourthArgument)"
+        #expect(Cleaner.clean(code, fromTerminal: true) == code)
+        // la prima parola della riga seguente («e») sarebbe entrata nella precedente: non è un a capo del terminale
+        let list = String(repeating: "parola ", count: 8) + "fine.\nuna riga più corta ma non di molto rispetto alla prima\ne poi un'altra"
+        #expect(Cleaner.clean(list, fromTerminal: true) == list)
+    }
+
     @Test func cleanTextIsUnchanged() {
         #expect(!Cleaner.needsCleaning("Ciao, a domani."))
         #expect(Cleaner.needsCleaning("\u{1B}[1mbold\u{1B}[0m"))
