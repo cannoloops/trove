@@ -13,7 +13,10 @@ import Testing
 
     // S2
     @Test func autoBackupIsOptIn() throws {
-        let d = try #require(UserDefaults(suiteName: "trove-test-\(UUID().uuidString)"))
+        // nome fisso: con un nome casuale restava un plist in più in ~/Library/Preferences a ogni esecuzione
+        let d = try #require(UserDefaults(suiteName: "trove-test"))
+        d.removeObject(forKey: "autoBackup")
+        defer { d.removeObject(forKey: "autoBackup") }
         #expect(!Backup.autoEnabled(d))
         d.set(true, forKey: "autoBackup")
         #expect(Backup.autoEnabled(d))
