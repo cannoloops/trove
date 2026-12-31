@@ -38,7 +38,8 @@ func testDNS(_ host: String) -> [[UInt8]] {
         // UUID, base64url con «-» e «_» (anche in minuscolo), sole cifre, 19 caratteri
         for u in ["https://example.com/reset/550e8400-e29b-41d4-a716-446655440000", "https://example.com/invite/aB3_dE5-gH7_jK9-mN1_pQ3",
                   "https://example.com/invite/ab3-de5-gh7-jk9-mn1-pq3", "https://example.com/reset/ffffffff-aaaa-bbbb-cccc-dddddddddddd",
-                  "https://example.com/unsubscribe/12345678901234567890", "https://example.com/v/aB3dE5gH7jK9mN1pQ3s"] {
+                  "https://example.com/unsubscribe/12345678901234567890", "https://example.com/v/aB3dE5gH7jK9mN1pQ3s",
+                  "https://example.com/join/ab3-de5-gh7-parola-mn1", "https://example.com/reset/token-8f3a-9c1e-2b7d-4a6f"] {
             #expect(!fetches(u), "\(u)")
         }
     }
@@ -56,7 +57,12 @@ func testDNS(_ host: String) -> [[UInt8]] {
                   "https://it.wikipedia.org/wiki/Bolletta_elettrica", "https://172.217.0.1/", "https://example.com/blog/my-2024-post-title",
                   // trattini, «_», cifre e maiuscole, ma ogni pezzo è di sole lettere o di sole cifre
                   "https://it.wikipedia.org/wiki/Campionato_mondiale_di_calcio_2022", "https://en.wikipedia.org/wiki/Windows_11_version_history",
-                  "https://www.amazon.it/Nome-Prodotto-Edizione-2024/dp/B08N5WRWNW", "https://example.com/Blog/My-2024-Post-Title"] {
+                  "https://www.amazon.it/Nome-Prodotto-Edizione-2024/dp/B08N5WRWNW", "https://example.com/Blog/My-2024-Post-Title",
+                  // una parola mista in un titolo (un id in coda, «utf8», «k8s») non ne fa un token: lo è se lo sono almeno metà dei pezzi
+                  "https://medium.com/@user/some-title-here-3f2b8c1e9a7d", "https://dev.to/user/how-to-write-a-good-commit-message-4k2m",
+                  "https://stackoverflow.com/questions/12345678/how-to-use-utf8-in-python3", "https://example.com/2024/12/iphone-16-vs-galaxy-s24-ultra",
+                  "https://example.com/blog/top-10-mp3-players-2024", "https://example.com/guide/kubernetes-k8s-for-beginners",
+                  "https://example.com/news/covid19-vaccine-update-today", "https://example.com/docs/ipv6-migration-guide#step-2"] {
             #expect(fetches(u), "\(u)")
         }
     }

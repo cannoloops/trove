@@ -62,11 +62,13 @@ public enum Enricher {
         // Token nel percorso, nel dubbio non si apre: un UUID, oppure 16+ lettere e cifre di fila con almeno una cifra
         // (/reset/8f3a9c1e2b7d4a6f, un JWT).
         if u.path.range(of: #"(?i:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-)|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{16,}"#, options: .regularExpression) != nil { return nil }
-        // Oppure 16+ caratteri con «-» e «_» in cui un pezzo mescola lettere e cifre (base64url: aB3_dE5-gH7…). Un titolo
-        // (/blog/my-2024-post-title, /wiki/Windows_11_version_history) ha pezzi di sole lettere o di sole cifre.
+        // Oppure 16+ caratteri con «-» e «_» in cui almeno metà dei pezzi mescola lettere e cifre (base64url: aB3_dE5-gH7…).
+        // In un titolo i pezzi misti sono pochi: un id in coda (Medium, dev.to), «utf8», «k8s», «s24».
         let runs = u.path.components(separatedBy: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_").inverted)
-        if runs.contains(where: { $0.count >= 16 && $0.split(whereSeparator: { $0 == "-" || $0 == "_" })
-            .contains { $0.contains(where: \.isNumber) && $0.contains(where: \.isLetter) } }) { return nil }
+        if runs.contains(where: { run in
+            let pieces = run.split(whereSeparator: { $0 == "-" || $0 == "_" })
+            return run.count >= 16 && 2 * pieces.count(where: { $0.contains(where: \.isNumber) && $0.contains(where: \.isLetter) }) >= pieces.count
+        }) { return nil }
         return u
     }
 
