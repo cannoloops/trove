@@ -55,9 +55,9 @@ import Testing
         let plain = try s.insert(textItem("lista della spesa per sabato"))
         var shot = textItem("1200×800", kind: .image); shot.hash = "img"
         let image = try s.insert(shot)
-        s.update(ocr: nil, title: nil, tags: "hunter, sito, link", embedding: [1, 2], lang: "it", for: secret)
+        s.update(ocr: nil, title: nil, tags: "hunter, tagsegretoqq, link", embedding: [1, 2], lang: "it", for: secret)
         s.update(ocr: nil, title: nil, tags: "spesa, sabato", embedding: [1, 2], lang: "it", for: plain)
-        s.update(ocr: "export DB_PASSWORD=Tramonto-Viola-42", title: nil, tags: "tramonto, viola", embedding: [1, 2], lang: "it", for: image)
+        s.update(ocr: "export DB_PASSWORD=Tramonto-Viola-42", title: nil, tags: "tramonto, viola, spiaqq", embedding: [1, 2], lang: "it", for: image)
         #expect(s.pendingEnrichmentIds().isEmpty)
         #expect(s.cleanTags() == 2)
         #expect(Set(s.pendingEnrichmentIds()) == [secret, image])
@@ -66,6 +66,11 @@ import Testing
         #expect(s.ftsSearch("tramonto", limit: 5) == [image]) // (qui è l'OCR)
         #expect(s.ftsSearch("viola", limit: 5) == [image])
         #expect(s.get(plain)?.tags == "spesa, sabato")
+        // ad archivio aperto: i tag vecchi non restano nemmeno nei file (pagine liberate, WAL)
+        for name in ["trove.sqlite", "trove.sqlite-wal"] {
+            let bytes = (try? Data(contentsOf: dir.appendingPathComponent(name))) ?? Data()
+            for word in ["tagsegretoqq", "spiaqq"] { #expect(bytes.range(of: Data(word.utf8)) == nil, "\(word) in \(name)") }
+        }
         // una volta sola: i tag nuovi, nati dal testo mascherato, restano (anche riaprendo l'archivio)
         s.update(ocr: nil, title: nil, tags: "sito, link", embedding: [1, 2], lang: "it", for: secret)
         #expect(s.cleanTags() == 0)

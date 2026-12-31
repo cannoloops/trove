@@ -150,6 +150,8 @@ public final class Store: @unchecked Sendable {
             Thread.sleep(forTimeInterval: 0.002) // il lock non è equo: senza una pausa lo riprenderebbe sempre questo thread
         }
         if ok, requeue { lock.withLock { run("PRAGMA user_version=2") } }
+        // i tag tolti non devono restare nei frame del WAL (l'app può restare aperta per giorni)
+        if count > 0 { lock.withLock { run("PRAGMA wal_checkpoint(TRUNCATE)") } }
         return count
     }
 
