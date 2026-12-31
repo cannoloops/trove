@@ -1,5 +1,6 @@
 import AppKit
 import TroveCore
+import UniformTypeIdentifiers
 
 /// Osserva NSPasteboard (polling di changeCount) e salva ogni nuova copia.
 @MainActor
@@ -65,7 +66,21 @@ struct Capture: @unchecked Sendable {
         if files.isEmpty, image == nil, (string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
     }
 
+    /// Cartelle che l'utente non gestisce: Appunti condivisi da iPhone (`~/Library/Group Containers/…/shared-pasteboard`),
+    /// cache e cartelle provvisorie delle app. Un file lì sparisce da solo.
+    nonisolated static func isTransient(_ path: String) -> Bool {
+        let p = URL(fileURLWithPath: path).standardizedFileURL.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/Library/", "/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/"].contains { p.hasPrefix($0) }
+    }
+
     func makeItem(store: Store, app: String?, bundle: String?) -> ClipItem? {
+        // una sola immagine in una cartella provvisoria: si salva l'immagine, perché il file sparirà e del percorso
+        // non resterebbero né anteprima né incolla. Dal Finder resta un file: incollarlo altrove deve copiarlo.
+        if files.count == 1, Self.isTransient(files[0].path), UTType(filenameExtension: files[0].pathExtension)?.conforms(to: .image) == true,
+           let data = try? Data(contentsOf: files[0]), let item = imageItem(data, store: store, app: app, bundle: bundle) {
+            return item
+        }
         if !files.isEmpty {
             let paths = files.map(\.path)
             return ClipItem(kind: .file, text: files.map(\.lastPathComponent).joined(separator: "\n"), filePaths: paths,
@@ -77,14 +92,17 @@ struct Capture: @unchecked Sendable {
             return ClipItem(kind: kind, text: s, rtf: kind == .richText ? rtf : nil, html: kind == .richText ? html : nil,
                             sourceApp: app, sourceBundle: bundle, hash: Classifier.hash(Data(s.utf8) + (rtf ?? Data())))
         }
-        if let raw = image, let rep = NSBitmapImageRep(data: raw), let png = rep.representation(using: .png, properties: [:]) {
-            let h = Classifier.hash(png)
-            let name = h + ".png"
-            let url = store.blobsDir.appendingPathComponent(name)
-            if !FileManager.default.fileExists(atPath: url.path) { try? png.write(to: url) }
-            return ClipItem(kind: .image, text: "\(rep.pixelsWide)×\(rep.pixelsHigh)", blobPath: name,
-                            sourceApp: app, sourceBundle: bundle, hash: h)
-        }
-        return nil
+        return image.flatMap { imageItem($0, store: store, app: app, bundle: bundle) }
+    }
+
+    /// nil se i dati non sono un'immagine.
+    private func imageItem(_ raw: Data, store: Store, app: String?, bundle: String?) -> ClipItem? {
+        guard let rep = NSBitmapImageRep(data: raw), let png = rep.representation(using: .png, properties: [:]) else { return nil }
+        let h = Classifier.hash(png)
+        let name = h + ".png"
+        let url = store.blobsDir.appendingPathComponent(name)
+        if !FileManager.default.fileExists(atPath: url.path) { try? png.write(to: url) }
+        return ClipItem(kind: .image, text: "\(rep.pixelsWide)×\(rep.pixelsHigh)", blobPath: name,
+                        sourceApp: app, sourceBundle: bundle, hash: h)
     }
 }
