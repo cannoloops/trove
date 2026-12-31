@@ -94,8 +94,7 @@ public final class Store: @unchecked Sendable {
             run("DELETE FROM items WHERE id=?", id)
             Search.forget(id)
             run("DELETE FROM fts WHERE rowid=?", id)
-            // il testo cancellato non deve restare nei frame del WAL
-            run("PRAGMA wal_checkpoint(TRUNCATE)")
+            checkpoint(attempts: 1) // sotto il lock non si aspetta
         }
     }
 
@@ -168,15 +167,24 @@ public final class Store: @unchecked Sendable {
                 return true
             } catch { try? exec("ROLLBACK"); return false }
         }
-        if rebuilt { lock.withLock { run("PRAGMA wal_checkpoint(TRUNCATE)") } } // l'app può restare aperta per giorni
+        if rebuilt { checkpoint() } // l'app può restare aperta per giorni
         return count
+    }
+
+    /// Ciò che è stato tolto non deve restare nei frame del WAL. Con un lettore su un'altra connessione (il backup) SQLite
+    /// risponde subito «occupato»: fuori dal lock si riprova qualche volta, e `vacuum(into:)` lo rifà comunque quando ha finito.
+    private func checkpoint(attempts: Int = 4) {
+        for attempt in 0..<attempts {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 0.05) }
+            if lock.withLock({ scalar("PRAGMA wal_checkpoint(TRUNCATE)") }) == 0 { return }
+        }
     }
 
     public func deleteAll() {
         lock.withLock {
             run("DELETE FROM items"); run("DELETE FROM fts")
             Search.forget(nil)
-            run("VACUUM"); run("PRAGMA wal_checkpoint(TRUNCATE)")
+            run("VACUUM"); checkpoint(attempts: 1)
             try? FileManager.default.removeItem(at: blobsDir)
             try? FileManager.default.createDirectory(at: blobsDir, withIntermediateDirectories: true)
         }
@@ -249,7 +257,7 @@ public final class Store: @unchecked Sendable {
     public func vacuum(into url: URL) throws {
         try? FileManager.default.removeItem(at: url)
         var ro: OpaquePointer?
-        defer { sqlite3_close(ro) }
+        defer { sqlite3_close(ro); checkpoint() } // i checkpoint falliti mentre questa connessione leggeva
         guard sqlite3_open_v2(dbURL.path, &ro, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
             throw StoreError.sqlite(String(cString: sqlite3_errmsg(ro)))
         }

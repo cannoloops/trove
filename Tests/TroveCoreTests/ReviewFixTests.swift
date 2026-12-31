@@ -189,6 +189,28 @@ import Testing
         #expect(s.cleanTags() == 0 && s.get(box.id)?.tags == "sito, accesso")
     }
 
+    /// Con un lettore su un'altra connessione (il backup) il checkpoint risponde «occupato» e i tag tolti restano nei file:
+    /// si riprova per un attimo, e comunque lo rifà il backup quando ha finito.
+    @Test func checkpointIsRedoneAfterAReader() throws {
+        let dir = tempDir(), s = try Store(directory: dir)
+        let id = try s.insert(textItem("https://bob:hunter22@example.com"))
+        s.update(ocr: nil, title: nil, tags: "tagsegretoqq, spiaqq", embedding: [1, 2], lang: "it", for: id)
+        func leftovers() -> Bool {
+            ["trove.sqlite", "trove.sqlite-wal"].contains { name in
+                let bytes = (try? Data(contentsOf: dir.appendingPathComponent(name))) ?? Data()
+                return ["tagsegretoqq", "spiaqq"].contains { bytes.range(of: Data($0.utf8)) != nil }
+            }
+        }
+        var ro: OpaquePointer?
+        sqlite3_open_v2(s.dbURL.path, &ro, SQLITE_OPEN_READONLY, nil)
+        sqlite3_exec(ro, "BEGIN; SELECT count(*) FROM items", nil, nil, nil) // lettura aperta, come un backup in corso
+        #expect(s.cleanTags() == 1)
+        #expect(leftovers()) // finché il lettore è aperto non c'è modo
+        sqlite3_close(ro)
+        try s.vacuum(into: dir.appendingPathComponent("copia.sqlite"))
+        #expect(!leftovers())
+    }
+
     @Test func pendingEnrichmentIds() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("a"))
