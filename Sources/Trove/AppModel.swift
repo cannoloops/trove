@@ -9,6 +9,8 @@ final class AppModel: ObservableObject {
     @Published var query = "" { didSet { scheduleSearch() } }
     @Published var kindFilter: ClipKind? { didSet { scheduleSearch() } }
     @Published private(set) var results: [ClipItem] = []
+    /// Falso finché la prima lettura dell'archivio non è finita (può aspettare la pulizia all'avvio): «vuoto» non è ancora vero.
+    @Published private(set) var loaded = false
     @Published var selection = 0
     @Published var previewing = false
     @Published private(set) var semanticActive = false
@@ -50,6 +52,7 @@ final class AppModel: ObservableObject {
                 if let hidden = self.pendingDelete?.item.id { all.removeAll { $0.id == hidden } }
                 self.corpus = all
                 self.totalCount = all.count
+                self.loaded = true
                 self.runSearch()
             }
         }

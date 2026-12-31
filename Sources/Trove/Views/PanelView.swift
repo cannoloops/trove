@@ -197,7 +197,10 @@ struct PanelView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if model.totalCount == 0 {
+        if !model.loaded {
+            // l'archivio è occupato (pulizia al primo avvio dopo un aggiornamento): non è una cronologia vuota
+            ContentUnavailableView("Carico la cronologia…", systemImage: "clock", description: Text("Ancora qualche secondo."))
+        } else if model.totalCount == 0 {
             ContentUnavailableView("Nessun elemento", systemImage: "clipboard",
                                    description: Text("Copia qualcosa con ⌘C: comparirà qui."))
         } else if model.query.trimmingCharacters(in: .whitespaces).isEmpty {

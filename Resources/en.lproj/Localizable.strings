@@ -60,6 +60,8 @@
 "elimina" = "delete";
 "chiudi" = "close";
 "Nessun elemento" = "Nothing yet";
+"Carico la cronologia…" = "Loading your history…";
+"Ancora qualche secondo." = "Just a few more seconds.";
 "Copia qualcosa con ⌘C: comparirà qui." = "Copy something with ⌘C and it will show up here.";
 "Nessun risultato per “%@”" = "No results for “%@”";
 "La ricerca considera il testo, anche nelle immagini, e il significato. Prova altre parole o rimuovi i filtri." = "Search looks at text, text in images and meaning. Try different words or remove the filters.";

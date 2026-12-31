@@ -36,6 +36,15 @@ import TroveCore
         for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
     }
 
+    /// «Archivio vuoto» si può dire solo dopo la prima lettura: prima il pannello mostra «Carico la cronologia…».
+    @Test func loadedOnlyAfterFirstReload() async throws {
+        let (model, _) = try fixture()
+        defer { try? FileManager.default.removeItem(at: model.store.blobsDir.deletingLastPathComponent()) }
+        #expect(!model.loaded && model.totalCount == 0)
+        try await wait { model.loaded }
+        #expect(model.loaded && model.totalCount == 1)
+    }
+
     /// Ricopiare lo stesso contenuto nei 5 secondi: `insert` restituisce lo stesso id, che non va più eliminato.
     @Test func recopyCancelsPendingDelete() async throws {
         let (model, item) = try fixture()
