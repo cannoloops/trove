@@ -15,13 +15,15 @@ enum PasteGuard {
     /// I ⌘V simulati da Trove non devono far partire il popup.
     static var ignoreUntil = Date.distantPast
     private static var panel: NSPanel?
+    private static var onWrite: () -> Void = {}
     /// Ultimo tasto o clic visto: se arriva dopo il ⌘V, ⌘Z non annullerebbe più l'incolla.
     private static var lastEvent = Date.distantPast
 
     /// `onWrite`: chiamato dopo aver scritto sul pasteboard, per non ricatturare la versione oscurata nella history.
     static func start(onWrite: @escaping () -> Void) {
+        self.onWrite = onWrite
         let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { e in
-            MainActor.assumeIsolated { handle(e, onWrite: onWrite) }
+            MainActor.assumeIsolated { handle(e) }
         }
         // al primo avvio il permesso di Accessibilità arriva dopo: un monitor installato prima potrebbe non ricevere
         // mai i tasti, quindi lo si reinstalla una volta quando il permesso risulta concesso
@@ -36,7 +38,7 @@ enum PasteGuard {
         }
     }
 
-    private static func handle(_ e: NSEvent, onWrite: @escaping () -> Void) {
+    private static func handle(_ e: NSEvent) {
         hide() // un tasto o un clic dopo l'incolla: ⌘Z non annullerebbe più l'incolla
         lastEvent = Date()
         guard e.type == .keyDown, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
@@ -47,10 +49,29 @@ enum PasteGuard {
               let app = NSWorkspace.shared.frontmostApplication, let bid = app.bundleIdentifier,
               Paster.aiApps.contains(bid) || browsers.contains(bid),
               let text = NSPasteboard.general.string(forType: .string) else { return }
+        check(text, app: app, bid: bid)
+    }
+
+    static func checksOwnPaste(target: String?, redact: Bool) -> Bool { redact && target.map(browsers.contains) ?? false }
+
+    /// Dopo un ↩ di Trove in un browser. Il monitor globale non vede i ⌘V che Trove invia (provato dal vivo: gli eventi
+    /// inviati a `.cgAnnotatedSessionEventTap` non gli arrivano), quindi il controllo va chiamato qui. Il testo è
+    /// quello che Trove ha appena scritto negli appunti: leggerlo non chiede permessi.
+    static func checkOwnPaste(target: String?) {
+        guard checksOwnPaste(target: target, redact: Paster.redactForAI),
+              let app = NSWorkspace.shared.frontmostApplication, let bid = app.bundleIdentifier, bid == target,
+              let text = NSPasteboard.general.string(forType: .string) else { return }
+        check(text, app: app, bid: bid)
+    }
+
+    private static func check(_ text: String, app: NSRunningApplication, bid: String) {
         let pid = app.processIdentifier
         let ax = AXUIElementCreateApplication(pid)
-        // Chromium costruisce l'albero AX (URL, cursore) solo se un client lo chiede
-        AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        // Chromium costruisce l'albero AX (URL, cursore) solo se un client lo chiede. Chrome rifiuta
+        // `AXManualAccessibility` (provato dal vivo: errore, e l'albero non arriva mai): lì serve quello di VoiceOver.
+        if AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue) != .success {
+            AXUIElementSetAttributeValue(ax, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
         let change = NSPasteboard.general.changeCount
         let started = Date()
         Task {
@@ -59,7 +80,14 @@ enum PasteGuard {
             guard !r.found.isEmpty else { return }
             // a incolla avvenuto il cursore è dopo il testo
             try? await Task.sleep(for: .seconds(max(0, 0.25 - Date().timeIntervalSince(started))))
-            guard lastEvent < started, Paster.aiApps.contains(bid) || onAIHost(ax) else { return }
+            // la prima volta il browser ci mette anche un paio di secondi a costruire l'albero: si riprova finché
+            // l'indirizzo della pagina non si legge
+            var ai: Bool? = Paster.aiApps.contains(bid) ? true : onAIHost(ax)
+            for _ in 0..<12 where ai == nil && lastEvent < started {
+                try? await Task.sleep(for: .milliseconds(250))
+                ai = onAIHost(ax)
+            }
+            guard lastEvent < started, ai == true else { return }
             show(count: r.found.count, at: caret(ax) ?? fromCocoa(NSEvent.mouseLocation)) {
                 // l'utente può aver cambiato app (o Spazio) con il popup aperto: ⌘Z e ⌘V finirebbero altrove
                 guard NSPasteboard.general.changeCount == change,
@@ -96,16 +124,17 @@ enum PasteGuard {
     }
 
     /// Risale dal campo con il focus fino all'area web e ne legge l'URL.
-    private static func onAIHost(_ app: AXUIElement) -> Bool {
+    /// `nil`: l'albero AX non c'è ancora (nessun indirizzo trovato).
+    private static func onAIHost(_ app: AXUIElement) -> Bool? {
         var el = focused(app)
         for _ in 0..<60 {
-            guard let e = el else { return false }
+            guard let e = el else { return nil }
             if let url = attr(e, kAXURLAttribute) as? URL, let host = url.host {
                 return aiHosts.contains { host == $0 || host.hasSuffix("." + $0) }
             }
             el = attr(e, kAXParentAttribute).map { $0 as! AXUIElement }
         }
-        return false
+        return nil
     }
 
     /// Rettangolo del cursore di testo in coordinate AX (origine in alto a sinistra).

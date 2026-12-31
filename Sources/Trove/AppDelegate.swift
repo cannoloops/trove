@@ -121,8 +121,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            // ⌥↩ ha già mascherato tutto: per quell'incolla il controllo dei segreti nel browser non serve
-            Paster.sendPaste(target: mode == .agent ? nil : target)
+            Paster.sendPaste()
+            // in un browser non si sa se la pagina è una chat AI, quindi ↩ incolla l'originale e poi lo si controlla;
+            // ⌥↩ ha già mascherato tutto
+            if mode != .agent { PasteGuard.checkOwnPaste(target: target) }
         }
         if partial {
             Toast.show(String(localized: "Testo molto lungo: controllato solo il primo milione di caratteri"),
