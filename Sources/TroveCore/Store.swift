@@ -100,44 +100,57 @@ public final class Store: @unchecked Sendable {
     }
 
     /// Toglie dai tag già salvati le parole dell'istruzione (`SemanticTagger.promptWords`) e riallinea l'indice di ricerca.
-    /// Toglie anche, una volta sola, i tag degli elementi con un segreto. /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
-    /// Con la cancellazione sicura dell'indice ogni voce riscritta costa 8–27 ms (minuti su 20.000 elementi): qui la si sospende
-    /// e alla fine `rebuild` ricostruisce l'indice da capo, così delle voci vecchie non resta nulla (`optimize` non basta).
-    // ponytail: una sola transazione (un'interruzione a metà non lascia residui), durante la quale le copie aspettano;
-    // a blocchi se mai pesasse.
+    /// Una volta sola (user_version 2) toglie anche tag ed embedding agli elementi con un segreto: i tag nati dal testo in
+    /// chiaro possono contenerne dei pezzi; quegli elementi tornano in coda di arricchimento (`pendingEnrichmentIds`).
+    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
+    ///
+    /// A blocchi: ogni tenuta del lock dura circa `budget` secondi, poi passano le altre operazioni (copie, pannello).
+    /// Ogni voce dell'indice si riscrive con la cancellazione sicura attiva (decine di ms l'una), così delle voci vecchie
+    /// non resta nulla senza ricostruire l'indice intero. Un'uscita a metà non fa danni: ogni blocco è una transazione,
+    /// gli elementi già corretti non vengono più trovati e `user_version` passa a 2 solo alla fine.
     @discardableResult
-    public func cleanTags() -> Int {
-        lock.withLock {
-            // Una volta sola (user_version 2): i tag nati dal testo in chiaro possono contenere pezzi di segreti. Gli elementi con
-            // un segreto perdono tag ed embedding e tornano in coda di arricchimento (`pendingEnrichmentIds`), gli altri no.
-            let requeue = scalar("PRAGMA user_version") < 2
-            guard let st = try? prepare("SELECT id, tags, substr(text, 1, 2000), ocr, title FROM items WHERE tags IS NOT NULL") else { return 0 }
-            var dirty: [(id: Int64, tags: String?, again: Bool)] = []
-            while sqlite3_step(st) == SQLITE_ROW {
-                let id = sqlite3_column_int64(st, 0)
-                // il modello ha visto solo l'inizio (1.500 caratteri di testo, OCR e titolo in fila): oltre non serve guardare
-                if requeue, Secrets.contains(String([str(st, 2), str(st, 3), str(st, 4)].compactMap { $0 }.joined(separator: "\n").prefix(2000))) {
-                    dirty.append((id, nil, true)); continue
-                }
-                let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
-                if new.count != old.count { dirty.append((id, new.isEmpty ? nil : new.joined(separator: ", "), false)) }
+    public func cleanTags(budget: TimeInterval = 0.3) -> Int {
+        let requeue = lock.withLock { scalar("PRAGMA user_version") < 2 }
+        var last: Int64 = 0, count = 0, more = true, ok = true
+        while more, ok {
+            ok = lock.withLock {
+                let start = Date()
+                guard let st = try? prepare("SELECT id, tags, substr(text, 1, 2000), ocr, title FROM items WHERE tags IS NOT NULL AND id > ? ORDER BY id") else { return false }
+                sqlite3_bind_int64(st, 1, last)
+                var dirty: [(id: Int64, tags: String?, again: Bool)] = []
+                // leggere è veloce, correggere no: ci si ferma a poche voci da correggere
+                repeat {
+                    guard sqlite3_step(st) == SQLITE_ROW else { more = false; break }
+                    last = sqlite3_column_int64(st, 0)
+                    // il modello ha visto solo l'inizio (1.500 caratteri di testo, OCR e titolo in fila): oltre non serve guardare
+                    if requeue, Secrets.contains(String([str(st, 2), str(st, 3), str(st, 4)].compactMap { $0 }.joined(separator: "\n").prefix(2000))) {
+                        dirty.append((last, nil, true)); continue
+                    }
+                    let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
+                    if new.count != old.count { dirty.append((last, new.isEmpty ? nil : new.joined(separator: ", "), false)) }
+                } while dirty.count < 50 && Date().timeIntervalSince(start) < budget / 3
+                sqlite3_finalize(st)
+                guard !dirty.isEmpty else { return true }
+                do {
+                    try exec("BEGIN")
+                    var done = 0
+                    for d in dirty where done == 0 || Date().timeIntervalSince(start) < budget {
+                        let up = try prepare(d.again ? "UPDATE items SET tags=?, emb=NULL, lang=NULL WHERE id=?" : "UPDATE items SET tags=? WHERE id=?")
+                        bind(up, 1, d.tags); sqlite3_bind_int64(up, 2, d.id)
+                        sqlite3_step(up); sqlite3_finalize(up)
+                        reindex(d.id)
+                        done += 1
+                    }
+                    try exec("COMMIT")
+                    if done < dirty.count { last = dirty[done - 1].id; more = true } // il resto al prossimo blocco
+                    count += done
+                    return true
+                } catch { try? exec("ROLLBACK"); return false } // es. disco pieno: il blocco resta com'era, si riprova al prossimo avvio
             }
-            sqlite3_finalize(st)
-            guard !dirty.isEmpty else { if requeue { try? exec("PRAGMA user_version=2") }; return 0 }
-            try? exec("BEGIN; INSERT INTO fts(fts, rank) VALUES('secure-delete', 0);")
-            for d in dirty {
-                guard let up = try? prepare(d.again ? "UPDATE items SET tags=?, emb=NULL, lang=NULL WHERE id=?" : "UPDATE items SET tags=? WHERE id=?") else { continue }
-                bind(up, 1, d.tags); sqlite3_bind_int64(up, 2, d.id)
-                sqlite3_step(up); sqlite3_finalize(up)
-                reindex(d.id)
-            }
-            do {
-                try exec("INSERT INTO fts(fts) VALUES('rebuild')"); try exec("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1)")
-                if requeue { try exec("PRAGMA user_version=2") }
-                try exec("COMMIT")
-            } catch { try? exec("ROLLBACK"); return 0 } // es. disco pieno: tutto come prima, cancellazione sicura compresa
-            return dirty.count
+            Thread.sleep(forTimeInterval: 0.002) // il lock non è equo: senza una pausa lo riprenderebbe sempre questo thread
         }
+        if ok, requeue { lock.withLock { run("PRAGMA user_version=2") } }
+        return count
     }
 
     public func deleteAll() {

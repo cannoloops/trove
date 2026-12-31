@@ -75,6 +75,23 @@ import Testing
         #expect(again.get(secret)?.tags == "sito, link")
     }
 
+    /// La pulizia lavora a blocchi e tra uno e l'altro lascia l'archivio: chi legge nel frattempo non aspetta la fine
+    /// (con `budget` 0 ogni blocco corregge un solo elemento, così il test non dipende dalla velocità della macchina).
+    @Test func cleanTagsReleasesTheStoreBetweenChunks() throws {
+        final class Seen: @unchecked Sendable { let lock = NSLock(); var counts = Set<Int>(); var stop = false }
+        let s = try Store(directory: tempDir()), seen = Seen()
+        let ids = try (0..<60).map { try s.insert(textItem("https://bob:hunter\($0)x9@example.com/\($0)")) }
+        for id in ids { s.update(ocr: nil, title: nil, tags: "hunter, sito", embedding: [1, 2], lang: "it", for: id) }
+        let reader = Thread {
+            while !seen.lock.withLock({ seen.stop }) { let n = s.pendingEnrichmentIds().count; seen.lock.withLock { _ = seen.counts.insert(n) } }
+        }
+        reader.start()
+        #expect(s.cleanTags(budget: 0) == 60)
+        seen.lock.withLock { seen.stop = true }
+        #expect(seen.lock.withLock { seen.counts.contains { $0 > 0 && $0 < 60 } }) // stati intermedi: l'archivio non era bloccato
+        #expect(s.pendingEnrichmentIds().count == 60 && s.cleanTags() == 0)
+    }
+
     @Test func pendingEnrichmentIds() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("a"))
