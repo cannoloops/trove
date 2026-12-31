@@ -99,40 +99,47 @@ public final class Store: @unchecked Sendable {
         }
     }
 
-    /// Toglie dai tag già salvati le parole dell'istruzione (`SemanticTagger.promptWords`) e riallinea l'indice di ricerca.
-    /// Una volta sola (user_version 2) toglie anche tag ed embedding agli elementi con un segreto: i tag nati dal testo in
-    /// chiaro possono contenerne dei pezzi; quegli elementi tornano in coda di arricchimento (`pendingEnrichmentIds`).
-    /// Ritorna quanti elementi ha corretto; rifatta, non trova più nulla. Da chiamare fuori dal thread principale.
+    /// Una volta sola per archivio (un backup vecchio ripristinato la rifà): toglie dai tag le parole dell'istruzione
+    /// (`SemanticTagger.promptWords`) e toglie tag ed embedding agli elementi con un segreto, perché i tag nati dal testo in
+    /// chiaro possono contenerne dei pezzi: quelli tornano in coda di arricchimento (`pendingEnrichmentIds`).
+    /// Ritorna quanti elementi ha corretto. Da chiamare fuori dal thread principale.
     ///
-    /// A blocchi: ogni tenuta del lock dura circa `budget` secondi, poi passano le altre operazioni (copie, pannello).
-    /// Ogni voce dell'indice si riscrive con la cancellazione sicura attiva (decine di ms l'una), così delle voci vecchie
-    /// non resta nulla senza ricostruire l'indice intero. Un'uscita a metà non fa danni: ogni blocco è una transazione,
-    /// gli elementi già corretti non vengono più trovati e `user_version` passa a 2 solo alla fine.
+    /// Riscrivere una voce dell'indice con la cancellazione sicura costa fino a 20 ms (minuti, se le voci sono migliaia).
+    /// Quindi le righe si correggono a blocchi di circa `budget` secondi, tra i quali passano le altre operazioni, con la
+    /// cancellazione sicura sospesa per la durata del blocco; alla fine un solo `rebuild` rifà l'indice da capo, così delle
+    /// voci vecchie non resta nulla (`optimize` e `merge` non bastano). Il `rebuild` tiene il lock per qualche secondo.
+    ///
+    /// `user_version`: 1 da fare; 2 fatta solo la parte dei segreti (versioni di sviluppo); 3 righe in corso, indice da
+    /// rifare (un'uscita a metà riprende da qui); 4 finita.
     @discardableResult
-    public func cleanTags(budget: TimeInterval = 0.3) -> Int {
-        let requeue = lock.withLock { scalar("PRAGMA user_version") < 2 }
-        var last: Int64 = 0, count = 0, more = true, ok = true
-        while more, ok {
-            ok = lock.withLock {
+    public func cleanTags(budget: TimeInterval = 0.3, chunks: Int = .max) -> Int {
+        // fino all'ultimo elemento di adesso: chi arriva durante la pulizia nasce già con i tag giusti
+        let (version, top) = lock.withLock { (scalar("PRAGMA user_version"), Int64(scalar("SELECT max(id) FROM items"))) }
+        guard version < 4 else { return 0 }
+        var last: Int64 = 0, count = 0, more = true, chunk = 0
+        while more {
+            guard chunk < chunks else { return count } // `chunks`: solo nei test, per fermarsi a metà come un'uscita dall'app
+            chunk += 1
+            let ok: Bool = lock.withLock {
                 let start = Date()
-                guard let st = try? prepare("SELECT id, tags, substr(text, 1, 2000), ocr, title FROM items WHERE tags IS NOT NULL AND id > ? ORDER BY id") else { return false }
-                sqlite3_bind_int64(st, 1, last)
+                guard let st = try? prepare("SELECT id, tags, substr(text, 1, 2000), ocr, title FROM items WHERE tags IS NOT NULL AND id > ? AND id <= ? ORDER BY id") else { return false }
+                sqlite3_bind_int64(st, 1, last); sqlite3_bind_int64(st, 2, top)
                 var dirty: [(id: Int64, tags: String?, again: Bool)] = []
-                // leggere è veloce, correggere no: ci si ferma a poche voci da correggere
+                // leggere è veloce, correggere meno: ci si ferma a poche voci da correggere
                 repeat {
                     guard sqlite3_step(st) == SQLITE_ROW else { more = false; break }
                     last = sqlite3_column_int64(st, 0)
                     // il modello ha visto solo l'inizio (1.500 caratteri di testo, OCR e titolo in fila): oltre non serve guardare
-                    if requeue, Secrets.contains(String([str(st, 2), str(st, 3), str(st, 4)].compactMap { $0 }.joined(separator: "\n").prefix(2000))) {
+                    if version != 2, Secrets.contains(String([str(st, 2), str(st, 3), str(st, 4)].compactMap { $0 }.joined(separator: "\n").prefix(2000))) {
                         dirty.append((last, nil, true)); continue
                     }
                     let old = (str(st, 1) ?? "").components(separatedBy: ", "), new = SemanticTagger.clean(old)
                     if new.count != old.count { dirty.append((last, new.isEmpty ? nil : new.joined(separator: ", "), false)) }
-                } while dirty.count < 50 && Date().timeIntervalSince(start) < budget / 3
+                } while dirty.count < 500 && Date().timeIntervalSince(start) < budget / 3
                 sqlite3_finalize(st)
                 guard !dirty.isEmpty else { return true }
                 do {
-                    try exec("BEGIN")
+                    try exec("BEGIN; PRAGMA user_version=3; INSERT INTO fts(fts, rank) VALUES('secure-delete', 0);")
                     var done = 0
                     for d in dirty where done == 0 || Date().timeIntervalSince(start) < budget {
                         let up = try prepare(d.again ? "UPDATE items SET tags=?, emb=NULL, lang=NULL WHERE id=?" : "UPDATE items SET tags=? WHERE id=?")
@@ -141,17 +148,27 @@ public final class Store: @unchecked Sendable {
                         reindex(d.id)
                         done += 1
                     }
-                    try exec("COMMIT")
+                    try exec("INSERT INTO fts(fts, rank) VALUES('secure-delete', 1); COMMIT;")
                     if done < dirty.count { last = dirty[done - 1].id; more = true } // il resto al prossimo blocco
                     count += done
                     return true
-                } catch { try? exec("ROLLBACK"); return false } // es. disco pieno: il blocco resta com'era, si riprova al prossimo avvio
+                } catch { try? exec("ROLLBACK"); return false } // es. disco pieno o archivio chiuso: si riprova al prossimo avvio
             }
+            guard ok else { return count }
             Thread.sleep(forTimeInterval: 0.002) // il lock non è equo: senza una pausa lo riprenderebbe sempre questo thread
         }
-        if ok, requeue { lock.withLock { run("PRAGMA user_version=2") } }
-        // i tag tolti non devono restare nei frame del WAL (l'app può restare aperta per giorni)
-        if count > 0 { lock.withLock { run("PRAGMA wal_checkpoint(TRUNCATE)") } }
+        // niente da ripulire: nessun `rebuild`
+        guard count > 0 || version == 3 else { lock.withLock { run("PRAGMA user_version=4") }; return 0 }
+        let rebuilt: Bool = lock.withLock {
+            do {
+                try exec("""
+                BEGIN; INSERT INTO fts(fts, rank) VALUES('secure-delete', 0); INSERT INTO fts(fts) VALUES('rebuild');
+                INSERT INTO fts(fts, rank) VALUES('secure-delete', 1); PRAGMA user_version=4; COMMIT;
+                """)
+                return true
+            } catch { try? exec("ROLLBACK"); return false }
+        }
+        if rebuilt { lock.withLock { run("PRAGMA wal_checkpoint(TRUNCATE)") } } // l'app può restare aperta per giorni
         return count
     }
 

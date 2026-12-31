@@ -97,6 +97,98 @@ import Testing
         #expect(s.pendingEnrichmentIds().count == 60 && s.cleanTags() == 0)
     }
 
+    /// Uscita dall'app a metà pulizia (qui: ci si ferma dopo 20 blocchi e si chiude l'archivio): alla riapertura riprende da
+    /// dove era, rifà l'indice e solo allora segna che ha finito; indice allineato, niente residui, cancellazione sicura attiva.
+    @Test func cleanTagsResumesAfterAnInterruption() throws {
+        let dir = tempDir()
+        func sql(_ q: String) -> Int {
+            var db: OpaquePointer?, st: OpaquePointer?
+            sqlite3_open(dir.appendingPathComponent("trove.sqlite").path, &db); defer { sqlite3_close(db) }
+            sqlite3_prepare_v2(db, q, -1, &st, nil); defer { sqlite3_finalize(st) }
+            return sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int64(st, 0)) : -1
+        }
+        var s = try Store(directory: dir)
+        let ids = try (0..<60).map { try s.insert(textItem($0 % 2 == 0 ? "https://bob:hunter\($0)x9@example.com/\($0)" : "appunto numero \($0)")) }
+        for (i, id) in ids.enumerated() {
+            s.update(ocr: nil, title: nil, tags: i % 2 == 0 ? "tagsegretoqq, sito" : "luoghi, categoria, spesa\(i)x", embedding: [1, 2], lang: "it", for: id)
+        }
+        #expect(s.cleanTags(budget: 0, chunks: 20) == 20) // con `budget` 0 ogni blocco legge e corregge un elemento
+        #expect(sql("PRAGMA user_version") == 3 && s.pendingEnrichmentIds().count == 10)
+        #expect(s.ftsSearch("tagsegretoqq", limit: 100).count == 20) // l'indice segue le righe già corrette
+        s.close()
+        s = try Store(directory: dir)
+        #expect(s.cleanTags() == 40)
+        #expect(sql("PRAGMA user_version") == 4)
+        #expect(s.pendingEnrichmentIds().count == 30)
+        #expect(s.ftsSearch("tagsegretoqq", limit: 100).isEmpty && s.ftsSearch("categoria", limit: 100).isEmpty)
+        #expect(s.ftsSearch("spesa7x", limit: 5) == [ids[7]] && s.ftsSearch("hunter8x9", limit: 5) == [ids[8]])
+        #expect(sql("SELECT v FROM fts_config WHERE k='secure-delete'") == 1)
+        #expect(sql("SELECT count(*) FROM fts") == 60)
+        for name in ["trove.sqlite", "trove.sqlite-wal"] {
+            let bytes = (try? Data(contentsOf: dir.appendingPathComponent(name))) ?? Data()
+            #expect(bytes.range(of: Data("tagsegretoqq".utf8)) == nil, "\(name)")
+        }
+        #expect(s.cleanTags() == 0)
+    }
+
+    /// Uscita dopo l'ultima riga ma prima del `rebuild`: al riavvio non c'è più nulla da correggere, ma l'indice si rifà lo
+    /// stesso. Su un archivio pulito, invece, niente `rebuild`: l'indice resta com'è.
+    @Test func cleanTagsRebuildsOnlyWhenNeeded() throws {
+        func sql(_ dir: URL, _ q: String) -> Int {
+            var db: OpaquePointer?, st: OpaquePointer?
+            sqlite3_open(dir.appendingPathComponent("trove.sqlite").path, &db); defer { sqlite3_close(db) }
+            sqlite3_prepare_v2(db, q, -1, &st, nil); defer { sqlite3_finalize(st) }
+            return sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int64(st, 0)) : -1
+        }
+        let segments = "SELECT count(*) FROM fts_data" // il `rebuild` riscrive l'indice in un solo segmento
+        let dir = tempDir()
+        var s = try Store(directory: dir)
+        for i in 0..<30 {
+            let id = try s.insert(textItem("appunto numero \(i) con parole diverse quarzo\(i)x"))
+            s.update(ocr: nil, title: nil, tags: i < 3 ? "luoghi, categoria, spesa\(i)x" : "spesa\(i)x", embedding: [1, 2], lang: "it", for: id)
+        }
+        #expect(s.cleanTags(budget: 0, chunks: 3) == 3)
+        #expect(sql(dir, "PRAGMA user_version") == 3)
+        let before = sql(dir, segments)
+        s.close()
+        s = try Store(directory: dir)
+        #expect(s.cleanTags() == 0)
+        #expect(sql(dir, "PRAGMA user_version") == 4 && sql(dir, segments) < before)
+        #expect(s.ftsSearch("categoria", limit: 5).isEmpty && s.ftsSearch("spesa2x", limit: 5).count == 1)
+
+        let clean = tempDir(), c = try Store(directory: clean)
+        for i in 0..<30 {
+            let id = try c.insert(textItem("appunto numero \(i) con parole diverse quarzo\(i)x"))
+            c.update(ocr: nil, title: nil, tags: "spesa\(i)x", embedding: [1, 2], lang: "it", for: id)
+        }
+        let untouched = sql(clean, segments)
+        #expect(c.cleanTags() == 0)
+        #expect(sql(clean, "PRAGMA user_version") == 4 && sql(clean, segments) == untouched)
+    }
+
+    /// Un elemento con un segreto copiato e arricchito mentre la pulizia è in corso ha già i tag giusti: non torna in coda,
+    /// né allora né agli avvii successivi.
+    @Test func itemsEnrichedDuringTheCleanupKeepTheirTags() throws {
+        final class Box: @unchecked Sendable { var id: Int64 = 0 }
+        let s = try Store(directory: tempDir()), box = Box(), done = DispatchSemaphore(value: 0)
+        let old = try (0..<60).map { try s.insert(textItem("https://bob:hunter\($0)x9@example.com/\($0)")) }
+        for id in old { s.update(ocr: nil, title: nil, tags: "hunter, sito", embedding: [1, 2], lang: "it", for: id) }
+        Thread { // aspetta che la pulizia sia partita (se è già finita, la prova vale per il «dopo»)
+            for _ in 0..<2000 where s.pendingEnrichmentIds().isEmpty { Thread.sleep(forTimeInterval: 0.0005) }
+            box.id = (try? s.insert(textItem("https://bob:nuovo77x9@example.com/nuovo"))) ?? 0
+            s.update(ocr: nil, title: nil, tags: "sito, accesso", embedding: [1, 2], lang: "it", for: box.id)
+            // ciò che cambia nel frattempo tra gli elementi vecchi resta nell'indice dopo il `rebuild`
+            s.delete(old[5]); s.update(ocr: "scontrino zenzero", title: nil, embedding: nil, lang: nil, for: old[50])
+            done.signal()
+        }.start()
+        #expect([59, 60].contains(s.cleanTags(budget: 0))) // 59 se l'eliminazione arriva prima che tocchi a quell'elemento
+        done.wait()
+        #expect(s.ftsSearch("zenzero", limit: 5) == [old[50]] && s.ftsSearch("hunter5x9", limit: 5).isEmpty && s.count() == 60)
+        #expect(s.get(box.id)?.tags == "sito, accesso" && !s.pendingEnrichmentIds().contains(box.id))
+        #expect(s.ftsSearch("accesso", limit: 5) == [box.id] && s.ftsSearch("nuovo77x9", limit: 5) == [box.id])
+        #expect(s.cleanTags() == 0 && s.get(box.id)?.tags == "sito, accesso")
+    }
+
     @Test func pendingEnrichmentIds() throws {
         let s = try Store(directory: tempDir())
         let a = try s.insert(textItem("a"))
