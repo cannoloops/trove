@@ -30,7 +30,7 @@ struct CardView: View {
             .strokeBorder(Color.trove, lineWidth: 2).padding(-3).opacity(selected ? 1 : 0))
         .animation(.easeOut(duration: 0.12), value: selected)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String(Flags.of(item).shown.prefix(80)))") // come la card: segreti mascherati
+        .accessibilityLabel("\(item.kind.label) da \(item.sourceApp ?? String(localized: "app sconosciuta")): \(item.title ?? String((item.kind == .link ? Flags.withoutQuery(Flags.of(item).shown) : Flags.of(item).shown).prefix(80)))") // come la card: segreti mascherati, link senza query
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -177,7 +177,7 @@ struct ItemBody: View {
             Text(item.title ?? host).font(Theme.prose(compact ? 15 : 20, .semibold)).foregroundStyle(.primary)
                 .lineLimit(compact ? 4 : nil).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            Text(masked ? Flags.withoutQuery(shown) : url?.path.isEmpty == false ? url!.path : item.text).font(Theme.mono(10))
+            Text(masked ? Flags.withoutQuery(shown) : url?.path.isEmpty == false ? url!.path : compact ? Flags.withoutQuery(item.text) : item.text).font(Theme.mono(10))
                 .foregroundStyle(.secondary).lineLimit(compact ? 2 : nil).truncationMode(.middle)
         }
         .padding(12)
