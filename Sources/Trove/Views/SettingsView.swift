@@ -20,6 +20,7 @@ final class SettingsModel: ObservableObject {
     @Published var backupStatus: String?
     @Published var lastBackup: Date?
     @Published var trusted = Paster.isTrusted
+    @Published var diskAccess = DiskAccess.granted
     let driveFolder: URL?
 
     var onCombo: (HotKey.Combo) -> Bool = { _ in true }
@@ -110,6 +111,12 @@ struct SettingsView: View {
                         }
                     }
                 }
+                if let granted = s.diskAccess {
+                    LabeledContent("Foto copiate sull’iPhone") {
+                        if granted { Label("Autorizzato", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                        else { Button("Consenti Accesso completo al disco…") { NSWorkspace.shared.open(DiskAccess.settingsURL) } }
+                    }
+                }
                 LabeledContent("Tutorial") { Button("Rivedi il tutorial", action: s.onTutorial) }
             } header: { Label("Generale", systemImage: "gearshape") }
             Section {
@@ -160,7 +167,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in s.trusted = Paster.isTrusted }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in s.trusted = Paster.isTrusted; s.diskAccess = DiskAccess.granted }
         // registrazione lasciata a metà (finestra chiusa o in secondo piano): il monitor non deve restare a inghiottire i tasti
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in s.stopRecording() }
         .alert("Ripristinare il backup?", isPresented: $confirmRestore) {

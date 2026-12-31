@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.copied(id)
             if isNew { enrich([id]) }
         }
+        monitor.onBlocked = { [weak self] in self?.askDiskAccess() }
         monitor.start()
         PasteGuard.start { [weak self] in self?.monitor.skipCurrent() }
 
@@ -231,6 +232,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.arguments = Backup.relaunchArguments(pid: ProcessInfo.processInfo.processIdentifier, appPath: Bundle.main.bundlePath)
         try? p.run()
         NSApp.terminate(nil)
+    }
+
+    /// La prima volta lo chiede con una finestra; poi basta un avviso breve (resta la riga nelle Impostazioni).
+    private func askDiskAccess() {
+        let title = String(localized: "Foto dall’iPhone non salvata")
+        guard !UserDefaults.standard.bool(forKey: "diskAccessAsked") else {
+            Toast.show(title, detail: String(localized: "Concedi a Trove l’Accesso completo al disco, dalle Impostazioni."), duration: 6); return
+        }
+        UserDefaults.standard.set(true, forKey: "diskAccessAsked")
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = String(localized: "macOS tiene le foto copiate sull’iPhone in una cartella protetta. Per salvarle nella cronologia, aggiungi Trove in Impostazioni di Sistema › Privacy e sicurezza › Accesso completo al disco, poi riapri Trove. Senza questo permesso tutto il resto funziona come prima.")
+        alert.addButton(withTitle: String(localized: "Apri Impostazioni di Sistema"))
+        alert.addButton(withTitle: String(localized: "Non ora"))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(DiskAccess.settingsURL) }
     }
 
     // MARK: UI

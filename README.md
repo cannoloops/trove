@@ -59,6 +59,7 @@ Also: optional backup to Google Drive for desktop (`My Drive/Trove`), light and 
    xattr -dr com.apple.quarantine /Applications/Trove.app
    ```
 3. When asked, allow Trove in **System Settings › Privacy & Security › Accessibility**. It needs this to paste into the frontmost app.
+4. Optional: to keep photos copied on your iPhone (Universal Clipboard), add Trove in **System Settings › Privacy & Security › Full Disk Access**. macOS stores them in a protected folder; without this permission Trove saves only the file path. Trove asks the first time it happens.
 
 Trove checks for updates automatically (menu bar icon › Check for Updates…). Every release is signed with the same certificate, so the Accessibility permission survives updates.
 

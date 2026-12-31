@@ -8,6 +8,7 @@ struct TutorialView: View {
     let onDone: () -> Void
     @State private var forward = true
     @State private var trusted = Paster.isTrusted
+    @State private var diskAccess = DiskAccess.granted
     /// Scene ferme sul fotogramma finale (snapshot per README e sito).
     var frozen = false
     /// Permesso di Accessibilità fissato (snapshot): nil = quello reale.
@@ -41,7 +42,7 @@ struct TutorialView: View {
         }
         .padding(.top, 28).padding(.bottom, 20)
         .frame(width: 680, height: 500)
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in trusted = Paster.isTrusted }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in trusted = Paster.isTrusted; diskAccess = DiskAccess.granted }
     }
 
     @ViewBuilder private var scene: some View {
@@ -77,6 +78,20 @@ struct TutorialView: View {
     }
 
     @ViewBuilder private var permission: some View {
+        VStack(spacing: 10) {
+            accessibility
+            // facoltativo, e solo su un Mac che usa gli Appunti condivisi; negli snapshot non compare
+            if fixedTrust == nil, diskAccess == false {
+                HStack(spacing: 8) {
+                    Text("Facoltativo: per salvare anche le foto copiate sull’iPhone serve l’Accesso completo al disco.")
+                        .font(Theme.ui(11)).foregroundStyle(.secondary)
+                    Button("Consenti…") { NSWorkspace.shared.open(DiskAccess.settingsURL) }.controlSize(.small)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var accessibility: some View {
         if fixedTrust ?? trusted {
             Label("Autorizzazione concessa: Trove può incollare nell’app attiva.", systemImage: "checkmark.circle.fill")
                 .font(Theme.ui(12)).foregroundStyle(.green)

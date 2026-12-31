@@ -2,11 +2,35 @@ import AppKit
 import TroveCore
 import UniformTypeIdentifiers
 
+/// Accesso completo al disco: serve solo per leggere le foto arrivate dagli Appunti condivisi (iPhone → Mac), che macOS
+/// tiene in una cartella protetta. Non esiste un'API per chiederlo: si prova ad aprire la cartella.
+enum DiskAccess {
+    static let folder = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Group Containers/group.com.apple.coreservices.useractivityd/shared-pasteboard")
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
+
+    /// nil = la cartella non c'è (Appunti condivisi mai usati): niente da chiedere.
+    static var granted: Bool? {
+        let fd = open(folder.path, O_RDONLY), e = errno
+        if fd >= 0 { close(fd) }
+        return granted(openErrno: fd >= 0 ? 0 : e)
+    }
+
+    static func granted(openErrno e: Int32) -> Bool? { e == 0 ? true : e == ENOENT ? nil : false }
+
+    /// Vero se gli appunti contengono un file degli Appunti condivisi che Trove non può leggere.
+    static func blocks(_ files: [URL], granted: Bool?) -> Bool {
+        granted == false && files.contains { $0.standardizedFileURL.path.hasPrefix(folder.path + "/") }
+    }
+}
+
 /// Osserva NSPasteboard (polling di changeCount) e salva ogni nuova copia.
 @MainActor
 final class ClipboardMonitor {
     private let store: Store
     private let onChange: (Int64, Bool) -> Void
+    /// Una foto dall'iPhone è arrivata ma manca l'Accesso completo al disco.
+    var onBlocked: () -> Void = {}
     private var lastChange = NSPasteboard.general.changeCount
     private var timer: Timer?
 
@@ -39,6 +63,7 @@ final class ClipboardMonitor {
         let front = NSWorkspace.shared.frontmostApplication
         guard front?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         guard let capture = Capture(pb) else { return }
+        if DiskAccess.blocks(capture.files, granted: DiskAccess.granted) { onBlocked() }
         let app = front?.localizedName, bundle = front?.bundleIdentifier, store = store, onChange = onChange
         Task.detached(priority: .utility) {
             guard let item = capture.makeItem(store: store, app: app, bundle: bundle) else { return }

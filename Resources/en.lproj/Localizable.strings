@@ -205,3 +205,12 @@
 "⌘Z annulla" = "⌘Z to undo";
 "Scegline un’altra nelle Impostazioni, dall’icona di Trove nella barra dei menu." = "Pick another one in Settings, from the Trove icon in the menu bar.";
 "Il backup su Google Drive non è stato svuotato. Riapri Google Drive e usa di nuovo «Cancella cronologia», oppure verrà sostituito al primo backup dopo la prossima copia." = "The backup on Google Drive wasn’t emptied. Reopen Google Drive and use “Delete All History” again, or it will be replaced by the first backup after your next copy.";
+"Foto dall’iPhone non salvata" = "iPhone photo not saved";
+"Concedi a Trove l’Accesso completo al disco, dalle Impostazioni." = "Grant Trove Full Disk Access from Settings.";
+"macOS tiene le foto copiate sull’iPhone in una cartella protetta. Per salvarle nella cronologia, aggiungi Trove in Impostazioni di Sistema › Privacy e sicurezza › Accesso completo al disco, poi riapri Trove. Senza questo permesso tutto il resto funziona come prima." = "macOS keeps photos copied on your iPhone in a protected folder. To save them in your history, add Trove in System Settings › Privacy & Security › Full Disk Access, then reopen Trove. Without this permission everything else works as before.";
+"Apri Impostazioni di Sistema" = "Open System Settings";
+"Non ora" = "Not Now";
+"Foto copiate sull’iPhone" = "Photos copied on iPhone";
+"Consenti Accesso completo al disco…" = "Grant Full Disk Access…";
+"Facoltativo: per salvare anche le foto copiate sull’iPhone serve l’Accesso completo al disco." = "Optional: saving photos copied on your iPhone needs Full Disk Access.";
+"Consenti…" = "Grant…";
